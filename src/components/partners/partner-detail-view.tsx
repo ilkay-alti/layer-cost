@@ -484,6 +484,25 @@ export function PartnerDetailView({
                       <span className="text-xs font-medium text-zinc-300">
                         {formatDateTime(del.deliveryDate)}
                       </span>
+                      <Badge
+                        tone={
+                          del.status === 'DELIVERED'
+                            ? 'emerald'
+                            : del.status === 'IN_TRANSIT'
+                              ? 'cyan'
+                              : del.status === 'CANCELLED'
+                                ? 'red'
+                                : 'amber'
+                        }
+                      >
+                        {del.status === 'DELIVERED'
+                          ? 'Teslim Edildi'
+                          : del.status === 'IN_TRANSIT'
+                            ? 'Yolda'
+                            : del.status === 'CANCELLED'
+                              ? 'İptal'
+                              : 'Hazırlanıyor'}
+                      </Badge>
                       <Badge tone={del.billingMode === 'CONSIGNMENT' ? 'cyan' : 'amber'}>
                         {PARTNER_TYPE_LABELS[del.billingMode]}
                       </Badge>

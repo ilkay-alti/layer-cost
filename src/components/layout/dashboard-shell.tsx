@@ -7,6 +7,7 @@ import {
   Box,
   Calculator,
   Disc3,
+  Factory,
   FolderKanban,
   History,
   LayoutDashboard,
@@ -17,22 +18,54 @@ import {
   RotateCcw,
   Settings,
   Store,
+  Truck,
   X,
 } from 'lucide-react';
 import { useWorkspace } from '@/hooks/use-workspace';
 import { cn } from '@/lib/utils';
 import { Badge, Button } from '@/components/ui/primitives';
 
-const NAV_ITEMS = [
-  { href: '/dashboard', label: 'Kontrol Paneli', icon: LayoutDashboard },
-  { href: '/calculator', label: 'Maliyet Hesaplayıcı', icon: Calculator },
-  { href: '/projects', label: 'Projeler & Mamul Stok', icon: FolderKanban },
-  { href: '/jobs', label: 'Baskı Geçmişi', icon: History },
-  { href: '/partners', label: 'Satış Noktaları', icon: Store },
-  { href: '/spools', label: 'Makara Stoğu', icon: Disc3, showLowStock: true },
-  { href: '/ams', label: 'Sanal AMS', icon: Layers },
-  { href: '/supplies', label: 'Donanım / BOM', icon: Package },
-  { href: '/settings', label: 'Ayarlar', icon: Settings },
+interface NavGroup {
+  heading: string;
+  items: Array<{
+    href: string;
+    label: string;
+    icon: React.ComponentType<{ className?: string }>;
+    showLowStock?: boolean;
+  }>;
+}
+
+const NAV_GROUPS: NavGroup[] = [
+  {
+    heading: 'Genel Bakış',
+    items: [{ href: '/dashboard', label: 'Kontrol Paneli', icon: LayoutDashboard }],
+  },
+  {
+    heading: '1. Üretim',
+    items: [
+      { href: '/production', label: 'Üretim Hattı', icon: Factory },
+      { href: '/calculator', label: 'Maliyet Hesaplayıcı', icon: Calculator },
+      { href: '/projects', label: 'Parçalar & Mamul Stok', icon: FolderKanban },
+      { href: '/jobs', label: 'Baskı Kayıtları', icon: History },
+    ],
+  },
+  {
+    heading: '2. Dağıtım & Kanallar',
+    items: [{ href: '/partners', label: 'Satış Noktaları (Bayi)', icon: Store }],
+  },
+  {
+    heading: '3. Teslimat & Sevkiyat',
+    items: [{ href: '/deliveries', label: 'Teslimatlar & Kargo', icon: Truck }],
+  },
+  {
+    heading: '4. Hammadde & Atölye',
+    items: [
+      { href: '/spools', label: 'Makara Stoğu', icon: Disc3, showLowStock: true },
+      { href: '/ams', label: 'Sanal AMS', icon: Layers },
+      { href: '/supplies', label: 'Donanım / BOM', icon: Package },
+      { href: '/settings', label: 'Ayarlar', icon: Settings },
+    ],
+  },
 ];
 
 export function DashboardShell({ children }: { children: React.ReactNode }) {
@@ -47,40 +80,48 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
   };
 
   const renderNav = (onNavigate?: () => void) => (
-    <nav className="flex flex-col gap-1 px-3 py-4">
-      {NAV_ITEMS.map((item) => {
-        const Icon = item.icon;
-        const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
-        return (
-          <Link
-            key={item.href}
-            href={item.href}
-            onClick={onNavigate}
-            className={cn(
-              'flex items-center justify-between rounded-lg px-3 py-2.5 text-sm font-medium transition-colors',
-              active
-                ? 'bg-amber-500/15 text-amber-300 border border-amber-500/30'
-                : 'text-zinc-400 border border-transparent hover:bg-zinc-800/70 hover:text-zinc-100',
-            )}
-          >
-            <span className="flex items-center gap-3">
-              <Icon className="h-4 w-4 shrink-0" />
-              {item.label}
-            </span>
-            {item.showLowStock && lowStockCount > 0 ? (
-              <Badge tone="red" className="px-1.5 py-0 text-[10px]">
-                {lowStockCount}
-              </Badge>
-            ) : null}
-          </Link>
-        );
-      })}
+    <nav className="space-y-5 px-3 py-4">
+      {NAV_GROUPS.map((group) => (
+        <div key={group.heading}>
+          <p className="mb-1.5 px-3 text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
+            {group.heading}
+          </p>
+          <div className="flex flex-col gap-0.5">
+            {group.items.map((item) => {
+              const Icon = item.icon;
+              const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  onClick={onNavigate}
+                  className={cn(
+                    'flex items-center justify-between rounded-lg px-3 py-2 text-sm font-medium transition-colors',
+                    active
+                      ? 'border border-amber-500/30 bg-amber-500/15 text-amber-300'
+                      : 'border border-transparent text-zinc-400 hover:bg-zinc-800/70 hover:text-zinc-100',
+                  )}
+                >
+                  <span className="flex items-center gap-2.5">
+                    <Icon className="h-4 w-4 shrink-0" />
+                    {item.label}
+                  </span>
+                  {item.showLowStock && lowStockCount > 0 ? (
+                    <Badge tone="red" className="px-1.5 py-0 text-[10px]">
+                      {lowStockCount}
+                    </Badge>
+                  ) : null}
+                </Link>
+              );
+            })}
+          </div>
+        </div>
+      ))}
     </nav>
   );
 
   return (
     <div className="min-h-screen bg-[#09090b] text-zinc-100">
-      {/* Masaüstü Kenar Çubuğu */}
       <aside className="no-print fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r border-zinc-800/90 bg-[#0d0d10] lg:flex">
         <div className="flex h-16 items-center gap-3 border-b border-zinc-800/90 px-5">
           <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-amber-500 text-zinc-950">
@@ -90,7 +131,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
             <Link href="/dashboard" className="text-base font-bold tracking-tight text-zinc-50">
               LayerCost
             </Link>
-            <p className="text-[11px] text-zinc-500">3D Baskı Maliyet & Stok</p>
+            <p className="text-[11px] text-zinc-500">Üretim · Dağıtım · Teslimat</p>
           </div>
         </div>
         <div className="flex-1 overflow-y-auto">{renderNav()}</div>
@@ -127,7 +168,6 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
         </div>
       </aside>
 
-      {/* Mobil Çekmece */}
       {mobileOpen ? (
         <div className="no-print fixed inset-0 z-50 flex lg:hidden">
           <div className="fixed inset-0 bg-black/70" onClick={() => setMobileOpen(false)} />
@@ -153,7 +193,6 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
         </div>
       ) : null}
 
-      {/* Ana İçerik Alanı */}
       <div className="flex min-h-screen flex-col lg:pl-64">
         <header className="no-print sticky top-0 z-20 flex h-16 items-center justify-between border-b border-zinc-800/90 bg-[#09090b]/90 px-4 backdrop-blur-md lg:px-8">
           <div className="flex items-center gap-3">

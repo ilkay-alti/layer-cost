@@ -22,6 +22,7 @@ export type ProductStockTxType =
   | 'PARTNER_RETURN';
 export type PartnerType = 'CONSIGNMENT' | 'WHOLESALE' | 'ONLINE';
 export type PaymentMethod = 'CASH' | 'BANK_TRANSFER' | 'POS_CARD' | 'OTHER';
+export type DeliveryStatus = 'PREPARING' | 'IN_TRANSIT' | 'DELIVERED' | 'CANCELLED';
 
 export interface UserSettingsDTO {
   currency: CurrencyCode;
@@ -263,7 +264,13 @@ export interface PartnerDeliveryItemDTO {
 export interface PartnerDeliveryDTO {
   id: string;
   partnerId: string;
+  partnerName?: string;
+  status: DeliveryStatus;
   deliveryDate: string;
+  dispatchedAt: string | null;
+  deliveredAt: string | null;
+  trackingCode: string | null;
+  recipientName: string | null;
   billingMode: PartnerType;
   totalAgreedAmount: number;
   notes: string | null;
@@ -308,6 +315,8 @@ export interface PartQrPayloadDTO {
   project: ProjectDTO;
   activeJobs: PrintJobDTO[];
   partnerStockQty: number;
+  partnerDistributions: PartnerProductStockDTO[];
+  activeDeliveries: PartnerDeliveryDTO[];
   recentTransactions: ProductStockTransactionDTO[];
 }
 
@@ -449,6 +458,9 @@ export interface CreatePartnerInput {
 
 export interface CreatePartnerDeliveryInput {
   deliveryDate?: string;
+  status?: 'PREPARING' | 'IN_TRANSIT' | 'DELIVERED';
+  trackingCode?: string | null;
+  recipientName?: string | null;
   billingMode?: PartnerType;
   items: Array<{
     projectId: string;
@@ -458,6 +470,13 @@ export interface CreatePartnerDeliveryInput {
     agreedUnitPrice: number;
   }>;
   notes?: string | null;
+}
+
+export interface TransitionDeliveryInput {
+  nextStatus: 'IN_TRANSIT' | 'DELIVERED' | 'CANCELLED';
+  trackingCode?: string | null;
+  recipientName?: string | null;
+  note?: string;
 }
 
 export interface RecordPartnerSaleInput {
@@ -562,6 +581,11 @@ export interface WorkspaceRepository {
     partnerId: string,
     input: CreatePartnerDeliveryInput,
   ): Promise<PartnerDetailDTO>;
+  listDeliveries(): Promise<PartnerDeliveryDTO[]>;
+  transitionDelivery(
+    deliveryId: string,
+    input: TransitionDeliveryInput,
+  ): Promise<PartnerDeliveryDTO>;
   recordPartnerSale(
     partnerId: string,
     input: RecordPartnerSaleInput,

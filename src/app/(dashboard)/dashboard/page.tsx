@@ -8,14 +8,16 @@ import {
   ArrowRight,
   Calculator,
   Disc3,
-  Package,
+  Factory,
   Store,
   TrendingUp,
+  Truck,
   Wallet,
 } from 'lucide-react';
 import { useWorkspace } from '@/hooks/use-workspace';
 import { formatCurrency, formatGrams } from '@/lib/format';
 import type {
+  PartnerDeliveryDTO,
   PrinterDTO,
   PrintJobDTO,
   ProjectDTO,
@@ -47,18 +49,21 @@ export default function DashboardPage() {
     jobs: PrintJobDTO[];
     projects: ProjectDTO[];
     partners: SalesPartnerDTO[];
+    deliveries: PartnerDeliveryDTO[];
   } | null>(null);
 
   const load = useCallback(async () => {
-    const [settings, spools, printers, jobs, projects, partners] = await Promise.all([
-      repo.getSettings(),
-      repo.listSpools(),
-      repo.listPrinters(),
-      repo.listJobs(),
-      repo.listProjects(),
-      repo.listPartners(),
-    ]);
-    setData({ settings, spools, printers, jobs, projects, partners });
+    const [settings, spools, printers, jobs, projects, partners, deliveries] =
+      await Promise.all([
+        repo.getSettings(),
+        repo.listSpools(),
+        repo.listPrinters(),
+        repo.listJobs(),
+        repo.listProjects(),
+        repo.listPartners(),
+        repo.listDeliveries(),
+      ]);
+    setData({ settings, spools, printers, jobs, projects, partners, deliveries });
   }, [repo]);
 
   useEffect(() => {
@@ -114,6 +119,9 @@ export default function DashboardPage() {
     const activePrintsCount = data.jobs.filter(
       (j) => j.status === 'PRINTING' || j.status === 'QUEUED',
     ).length;
+    const activeDeliveriesCount = data.deliveries.filter(
+      (d) => d.status === 'PREPARING' || d.status === 'IN_TRANSIT',
+    ).length;
 
     return {
       totalGrams,
@@ -126,6 +134,7 @@ export default function DashboardPage() {
       partnerFinishedQty,
       partnerPendingReceivable,
       activePrintsCount,
+      activeDeliveriesCount,
     };
   }, [data]);
 
@@ -202,24 +211,24 @@ export default function DashboardPage() {
         </Card>
       </div>
 
-      {/* Mamul Stok & Bayi Alacak Şeridi */}
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Link href="/projects">
+      {/* 3 Aşamalı Operasyon Hattı: Üretim → Dağıtım → Teslimat */}
+      <div className="grid gap-4 lg:grid-cols-3">
+        <Link href="/production">
           <Card className="flex items-center justify-between p-5 transition-colors hover:border-cyan-500/40">
             <div className="flex items-center gap-3.5">
               <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-cyan-500/30 bg-cyan-500/10 text-cyan-400">
-                <Package className="h-5 w-5" />
+                <Factory className="h-5 w-5" />
               </div>
               <div>
-                <p className="text-xs text-zinc-400">Mamul Ürün Stoğu & Aktif Üretim</p>
-                <p className="mt-0.5 font-mono text-lg font-bold text-zinc-50">
-                  {metrics.warehouseFinishedQty} atölye · {metrics.partnerFinishedQty} bayilerde
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-cyan-400">
+                  1. Üretim Hattı
+                </p>
+                <p className="mt-0.5 font-mono text-base font-bold text-zinc-50">
+                  {metrics.activePrintsCount} aktif · {metrics.warehouseFinishedQty} hazır stok
                 </p>
               </div>
             </div>
-            <Badge tone={metrics.activePrintsCount > 0 ? 'cyan' : 'default'}>
-              {metrics.activePrintsCount} aktif baskı
-            </Badge>
+            <ArrowRight className="h-4 w-4 text-zinc-500" />
           </Card>
         </Link>
 
@@ -230,13 +239,35 @@ export default function DashboardPage() {
                 <Store className="h-5 w-5" />
               </div>
               <div>
-                <p className="text-xs text-amber-300">Bayilerden Bekleyen Alacak</p>
-                <p className="mt-0.5 font-mono text-lg font-extrabold text-amber-300">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-amber-300">
+                  2. Dağıtım & Bayiler
+                </p>
+                <p className="mt-0.5 font-mono text-base font-extrabold text-amber-300">
+                  {metrics.partnerFinishedQty} rafta ·{' '}
                   {formatCurrency(metrics.partnerPendingReceivable, cur)}
                 </p>
               </div>
             </div>
             <ArrowRight className="h-4 w-4 text-amber-400" />
+          </Card>
+        </Link>
+
+        <Link href="/deliveries">
+          <Card className="flex items-center justify-between p-5 transition-colors hover:border-emerald-500/40">
+            <div className="flex items-center gap-3.5">
+              <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-emerald-500/30 bg-emerald-500/10 text-emerald-400">
+                <Truck className="h-5 w-5" />
+              </div>
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-emerald-400">
+                  3. Teslimat & Sevkiyat
+                </p>
+                <p className="mt-0.5 font-mono text-base font-bold text-zinc-50">
+                  {metrics.activeDeliveriesCount} aktif sevkiyat
+                </p>
+              </div>
+            </div>
+            <ArrowRight className="h-4 w-4 text-zinc-500" />
           </Card>
         </Link>
       </div>

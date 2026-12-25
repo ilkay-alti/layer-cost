@@ -1,4 +1,5 @@
 import type {
+  DeliveryStatus,
   PartnerType,
   PaymentMethod,
   Prisma,
@@ -8,6 +9,7 @@ import type {
 } from '@prisma/client';
 import type { SpoolStatusValue } from './inventory-service';
 import type {
+  DeliveryStatusValue,
   JobStatusValue,
   PartnerTypeValue,
   ProductionPartnerDbClient,
@@ -271,7 +273,12 @@ export function createPrismaProductionAdapter(tx: TxClient): ProductionPartnerDb
         data: {
           userId: data.userId,
           partnerId: data.partnerId,
+          status: data.status as DeliveryStatus,
           deliveryDate: data.deliveryDate,
+          dispatchedAt: data.dispatchedAt ?? null,
+          deliveredAt: data.deliveredAt ?? null,
+          trackingCode: data.trackingCode ?? null,
+          recipientName: data.recipientName ?? null,
           billingMode: data.billingMode as PartnerType,
           totalAgreedAmount: data.totalAgreedAmount,
           notes: data.notes ?? null,
@@ -290,9 +297,44 @@ export function createPrismaProductionAdapter(tx: TxClient): ProductionPartnerDb
       });
       return {
         id: created.id,
+        status: created.status as DeliveryStatusValue,
         billingMode: created.billingMode as PartnerTypeValue,
         totalAgreedAmount: Number(created.totalAgreedAmount),
       };
+    },
+    async findDeliveryWithItems(id) {
+      const row = await tx.partnerDelivery.findUnique({
+        where: { id },
+        include: { items: true },
+      });
+      if (!row) return null;
+      return {
+        id: row.id,
+        userId: row.userId,
+        partnerId: row.partnerId,
+        status: row.status as DeliveryStatusValue,
+        billingMode: row.billingMode as PartnerTypeValue,
+        items: row.items.map((item) => ({
+          projectId: item.projectId,
+          projectNameSnapshot: item.projectNameSnapshot,
+          quantity: item.quantity,
+          agreedUnitPrice: Number(item.agreedUnitPrice),
+          unitCogsSnapshot: Number(item.unitCogsSnapshot),
+        })),
+      };
+    },
+    async updateDeliveryStatus(id, data) {
+      await tx.partnerDelivery.update({
+        where: { id },
+        data: {
+          status: data.status as DeliveryStatus,
+          ...(data.dispatchedAt !== undefined ? { dispatchedAt: data.dispatchedAt } : {}),
+          ...(data.deliveredAt !== undefined ? { deliveredAt: data.deliveredAt } : {}),
+          ...(data.trackingCode !== undefined ? { trackingCode: data.trackingCode } : {}),
+          ...(data.recipientName !== undefined ? { recipientName: data.recipientName } : {}),
+          ...(data.notes !== undefined ? { notes: data.notes } : {}),
+        },
+      });
     },
     async createSale(data) {
       const created = await tx.partnerSale.create({

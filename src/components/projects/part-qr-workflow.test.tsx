@@ -44,12 +44,24 @@ function WorkflowHarness({
         await repo.deliverToPartner(partnerId, input);
         await reload();
       }}
+      onTransitionDelivery={async (deliveryId, input) => {
+        await repo.transitionDelivery(deliveryId, input);
+        await reload();
+      }}
+      onQuickPartnerSale={async (partnerId, projectId, agreedUnitPrice) => {
+        await repo.recordPartnerSale(partnerId, {
+          projectId,
+          quantity: 1,
+          agreedUnitPrice,
+        });
+        await reload();
+      }}
     />
   );
 }
 
-describe('PartQrWorkflow (Parça QR ile Üretim İlerletme)', () => {
-  it('aktif PRINTING baskıyı QR ekranından tamamlayınca mamul stoğu artırır ve yeni baskı kartına geçer', async () => {
+describe('PartQrWorkflow (3 Aşamalı QR Akışı: Üretim / Dağıtım / Teslimat)', () => {
+  it('Üretim sekmesinde baskıyı tamamlar, Teslimat sekmesinde yoldaki sevkiyatı teslim eder', async () => {
     window.localStorage.clear();
     const user = userEvent.setup();
     const repo = createDemoRepository();
@@ -68,16 +80,20 @@ describe('PartQrWorkflow (Parça QR ile Üretim İlerletme)', () => {
       />,
     );
 
+    // 1. Üretim sekmesi varsayılan açık (aktif baskı var)
     expect(screen.getByTestId('active-job-card')).toBeInTheDocument();
     expect(screen.getByTestId('part-warehouse-stock')).toHaveTextContent('8 adet');
 
-    // Aktif 2 adetlik baskıyı tamamla -> stok 8 -> 10 olmalı
     await user.click(screen.getByRole('button', { name: /Tamamlandı \(\+2 Stoğa Ekle\)/i }));
     expect(await screen.findByTestId('part-warehouse-stock')).toHaveTextContent('10 adet');
     expect(await screen.findByTestId('new-job-card')).toBeInTheDocument();
 
-    // Yeni baskı başlat -> aktif kart tekrar görünmeli
-    await user.click(screen.getByRole('button', { name: /Baskıyı Başlat/i }));
-    expect(await screen.findByTestId('active-job-card')).toBeInTheDocument();
+    // 3. Teslimat sekmesine geç: yoldaki 2 adetlik sevkiyatı Teslim Edildi onayla -> bayi stoğu 3 -> 5
+    await user.click(screen.getByRole('tab', { name: /Teslimat/i }));
+    expect(await screen.findByTestId('active-deliveries-card')).toBeInTheDocument();
+    expect(screen.getByTestId('part-partner-stock')).toHaveTextContent('Bayi: 3');
+
+    await user.click(screen.getByRole('button', { name: /^Teslim Edildi$/i }));
+    expect(await screen.findByTestId('part-partner-stock')).toHaveTextContent('Bayi: 5');
   });
 });

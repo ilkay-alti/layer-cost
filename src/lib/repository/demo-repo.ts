@@ -11,6 +11,7 @@ import type {
   CreateProjectInput,
   CreateSpoolInput,
   CreateSupplyInput,
+  PartnerDeliveryDTO,
   PartnerDetailDTO,
   PartQrPayloadDTO,
   PrinterDTO,
@@ -26,13 +27,14 @@ import type {
   SpoolStatus,
   SpoolTransactionDTO,
   SupplyItemDTO,
+  TransitionDeliveryInput,
   TransitionPrintJobInput,
   UserSettingsDTO,
   WorkspaceRepository,
   WorkspaceSnapshot,
 } from './types';
 
-const STORAGE_KEY = 'layercost_demo_workspace_v2';
+const STORAGE_KEY = 'layercost_demo_workspace_v3';
 
 function createId(prefix: string): string {
   const rand = Math.random().toString(36).slice(2, 9);
@@ -539,9 +541,23 @@ export function createDemoRepository(): DemoWorkspaceRepository {
             j.projectId === project.id && (j.status === 'PRINTING' || j.status === 'QUEUED'),
         )
         .sort((a, b) => (a.status === 'PRINTING' ? -1 : b.status === 'PRINTING' ? 1 : 0));
-      const partnerStockQty = snap.partnerStocks
+      const partnerDistributions = snap.partnerStocks
         .filter((s) => s.projectId === project.id)
-        .reduce((sum, s) => sum + s.quantity, 0);
+        .map((s) => {
+          const partner = snap.partners.find((p) => p.id === s.partnerId);
+          return { ...s, projectName: partner?.name ?? s.projectName };
+        });
+      const partnerStockQty = partnerDistributions.reduce((sum, s) => sum + s.quantity, 0);
+      const activeDeliveries = snap.partnerDeliveries
+        .filter(
+          (d) =>
+            (d.status === 'PREPARING' || d.status === 'IN_TRANSIT') &&
+            d.items.some((item) => item.projectId === project.id),
+        )
+        .map((d) => ({
+          ...d,
+          partnerName: snap.partners.find((p) => p.id === d.partnerId)?.name ?? d.partnerName,
+        }));
       const recentTransactions = snap.productStockTxs
         .filter((t) => t.projectId === project.id)
         .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
@@ -551,6 +567,8 @@ export function createDemoRepository(): DemoWorkspaceRepository {
         project,
         activeJobs,
         partnerStockQty,
+        partnerDistributions,
+        activeDeliveries,
         recentTransactions,
       });
     },
@@ -1040,6 +1058,7 @@ export function createDemoRepository(): DemoWorkspaceRepository {
       if (input.items.length === 0) throw new Error('En az 1 parça seçmelisiniz.');
 
       const now = new Date().toISOString();
+      const status = input.status ?? 'DELIVERED';
       const billingMode = input.billingMode ?? partner.type;
       const isWholesale = billingMode === 'WHOLESALE';
 
@@ -1070,34 +1089,39 @@ export function createDemoRepository(): DemoWorkspaceRepository {
           deltaQty: -item.quantity,
           balanceAfterQty: proj.warehouseStockQty,
           unitPrice: item.agreedUnitPrice,
-          note: `Teslimat: ${partner.name} (${item.quantity} adet)`,
+          note:
+            status === 'DELIVERED'
+              ? `Teslimat: ${partner.name} (${item.quantity} adet)`
+              : `Sevkiyat rezervasyonu (${status === 'PREPARING' ? 'Hazırlanıyor' : 'Yolda'}): ${partner.name}`,
           createdAt: now,
         });
 
-        const existingStock = snap.partnerStocks.find(
-          (s) => s.partnerId === partnerId && s.projectId === proj.id,
-        );
-        if (existingStock) {
-          existingStock.quantity += isWholesale ? 0 : item.quantity;
-          existingStock.deliveredTotalQty += item.quantity;
-          existingStock.soldTotalQty += isWholesale ? item.quantity : 0;
-          existingStock.lastAgreedUnitPrice = item.agreedUnitPrice;
-          existingStock.lastUnitCogs = proj.calculatedCogs;
-          existingStock.updatedAt = now;
-        } else {
-          snap.partnerStocks.push({
-            id: createId('ps'),
-            partnerId,
-            projectId: proj.id,
-            projectName: proj.name,
-            quantity: isWholesale ? 0 : item.quantity,
-            deliveredTotalQty: item.quantity,
-            soldTotalQty: isWholesale ? item.quantity : 0,
-            returnedTotalQty: 0,
-            lastAgreedUnitPrice: item.agreedUnitPrice,
-            lastUnitCogs: proj.calculatedCogs,
-            updatedAt: now,
-          });
+        if (status === 'DELIVERED') {
+          const existingStock = snap.partnerStocks.find(
+            (s) => s.partnerId === partnerId && s.projectId === proj.id,
+          );
+          if (existingStock) {
+            existingStock.quantity += isWholesale ? 0 : item.quantity;
+            existingStock.deliveredTotalQty += item.quantity;
+            existingStock.soldTotalQty += isWholesale ? item.quantity : 0;
+            existingStock.lastAgreedUnitPrice = item.agreedUnitPrice;
+            existingStock.lastUnitCogs = proj.calculatedCogs;
+            existingStock.updatedAt = now;
+          } else {
+            snap.partnerStocks.push({
+              id: createId('ps'),
+              partnerId,
+              projectId: proj.id,
+              projectName: proj.name,
+              quantity: isWholesale ? 0 : item.quantity,
+              deliveredTotalQty: item.quantity,
+              soldTotalQty: isWholesale ? item.quantity : 0,
+              returnedTotalQty: 0,
+              lastAgreedUnitPrice: item.agreedUnitPrice,
+              lastUnitCogs: proj.calculatedCogs,
+              updatedAt: now,
+            });
+          }
         }
 
         totalAgreedAmount += item.quantity * item.agreedUnitPrice;
@@ -1116,7 +1140,13 @@ export function createDemoRepository(): DemoWorkspaceRepository {
       snap.partnerDeliveries.unshift({
         id: createId('del'),
         partnerId,
+        partnerName: partner.name,
+        status,
         deliveryDate: input.deliveryDate ?? now,
+        dispatchedAt: status === 'IN_TRANSIT' || status === 'DELIVERED' ? now : null,
+        deliveredAt: status === 'DELIVERED' ? now : null,
+        trackingCode: input.trackingCode ?? null,
+        recipientName: input.recipientName ?? null,
         billingMode,
         totalAgreedAmount: Number(totalAgreedAmount.toFixed(2)),
         notes: input.notes ?? null,
@@ -1126,6 +1156,105 @@ export function createDemoRepository(): DemoWorkspaceRepository {
 
       commit(snap);
       return this.getPartnerDetail(partnerId);
+    },
+
+    async listDeliveries(): Promise<PartnerDeliveryDTO[]> {
+      const snap = read();
+      return structuredClone(
+        [...snap.partnerDeliveries]
+          .sort((a, b) => b.deliveryDate.localeCompare(a.deliveryDate))
+          .map((d) => ({
+            ...d,
+            partnerName: snap.partners.find((p) => p.id === d.partnerId)?.name ?? d.partnerName,
+          })),
+      );
+    },
+
+    async transitionDelivery(
+      deliveryId: string,
+      input: TransitionDeliveryInput,
+    ): Promise<PartnerDeliveryDTO> {
+      const snap = read();
+      const delivery = snap.partnerDeliveries.find((d) => d.id === deliveryId);
+      if (!delivery) throw new Error('Teslimat kaydı bulunamadı.');
+      if (delivery.status === 'DELIVERED' || delivery.status === 'CANCELLED') {
+        throw new Error('Bu teslimat zaten sonlandı; durumu tekrar değiştirilemez.');
+      }
+
+      const now = new Date().toISOString();
+      if (input.nextStatus === 'IN_TRANSIT') {
+        delivery.status = 'IN_TRANSIT';
+        delivery.dispatchedAt = now;
+        if (input.trackingCode !== undefined) delivery.trackingCode = input.trackingCode;
+        if (input.note) delivery.notes = input.note;
+        commit(snap);
+        return structuredClone(delivery);
+      }
+
+      if (input.nextStatus === 'CANCELLED') {
+        for (const item of delivery.items) {
+          if (!item.projectId) continue;
+          const proj = snap.projects.find((p) => p.id === item.projectId);
+          if (!proj) continue;
+          proj.warehouseStockQty += item.quantity;
+          proj.updatedAt = now;
+          snap.productStockTxs.unshift({
+            id: createId('ptx'),
+            projectId: proj.id,
+            printJobId: null,
+            partnerId: delivery.partnerId,
+            type: 'PARTNER_RETURN',
+            deltaQty: item.quantity,
+            balanceAfterQty: proj.warehouseStockQty,
+            unitPrice: null,
+            note: input.note ?? 'İptal edilen sevkiyat atölye stoğuna geri eklendi',
+            createdAt: now,
+          });
+        }
+        delivery.status = 'CANCELLED';
+        if (input.note) delivery.notes = input.note;
+        commit(snap);
+        return structuredClone(delivery);
+      }
+
+      // DELIVERED
+      const isWholesale = delivery.billingMode === 'WHOLESALE';
+      for (const item of delivery.items) {
+        if (!item.projectId) continue;
+        const existingStock = snap.partnerStocks.find(
+          (s) => s.partnerId === delivery.partnerId && s.projectId === item.projectId,
+        );
+        if (existingStock) {
+          existingStock.quantity += isWholesale ? 0 : item.quantity;
+          existingStock.deliveredTotalQty += item.quantity;
+          existingStock.soldTotalQty += isWholesale ? item.quantity : 0;
+          existingStock.lastAgreedUnitPrice = item.agreedUnitPrice;
+          existingStock.lastUnitCogs = item.unitCogsSnapshot;
+          existingStock.updatedAt = now;
+        } else {
+          snap.partnerStocks.push({
+            id: createId('ps'),
+            partnerId: delivery.partnerId,
+            projectId: item.projectId,
+            projectName: item.projectNameSnapshot,
+            quantity: isWholesale ? 0 : item.quantity,
+            deliveredTotalQty: item.quantity,
+            soldTotalQty: isWholesale ? item.quantity : 0,
+            returnedTotalQty: 0,
+            lastAgreedUnitPrice: item.agreedUnitPrice,
+            lastUnitCogs: item.unitCogsSnapshot,
+            updatedAt: now,
+          });
+        }
+      }
+      delivery.status = 'DELIVERED';
+      delivery.deliveredAt = now;
+      if (input.recipientName !== undefined) delivery.recipientName = input.recipientName;
+      if (input.trackingCode !== undefined) delivery.trackingCode = input.trackingCode;
+      if (input.note) delivery.notes = input.note;
+
+      commit(snap);
+      return structuredClone(delivery);
     },
 
     async recordPartnerSale(

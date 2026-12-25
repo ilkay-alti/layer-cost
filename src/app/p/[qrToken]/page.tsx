@@ -96,7 +96,24 @@ export default function PartQrMobilePage() {
         onDeliverToPartner={async (partnerId, input) => {
           await repo.deliverToPartner(partnerId, input);
           notifyChanged();
-          toast({ title: 'Bayi teslimatı kaydedildi' });
+          toast({ title: 'Sevkiyat kaydedildi' });
+          await load();
+        }}
+        onTransitionDelivery={async (deliveryId, input) => {
+          await repo.transitionDelivery(deliveryId, input);
+          notifyChanged();
+          toast({ title: 'Teslimat aşaması güncellendi' });
+          await load();
+        }}
+        onQuickPartnerSale={async (partnerId, projectId, agreedUnitPrice) => {
+          await repo.recordPartnerSale(partnerId, {
+            projectId,
+            quantity: 1,
+            agreedUnitPrice,
+            note: 'Parça QR ekranından hızlı satış bildirimi',
+          });
+          notifyChanged();
+          toast({ title: 'Bayi satışı kaydedildi' });
           await load();
         }}
       />

@@ -241,12 +241,18 @@ export function serializeProductStockTx(
 }
 
 export function serializePartnerDelivery(
-  d: PartnerDelivery & { items: PartnerDeliveryItem[] },
+  d: PartnerDelivery & { items: PartnerDeliveryItem[]; partner?: { name: string } | null },
 ): PartnerDeliveryDTO {
   return {
     id: d.id,
     partnerId: d.partnerId,
+    partnerName: d.partner?.name,
+    status: d.status,
     deliveryDate: d.deliveryDate.toISOString(),
+    dispatchedAt: d.dispatchedAt ? d.dispatchedAt.toISOString() : null,
+    deliveredAt: d.deliveredAt ? d.deliveredAt.toISOString() : null,
+    trackingCode: d.trackingCode,
+    recipientName: d.recipientName,
     billingMode: d.billingMode,
     totalAgreedAmount: Number(d.totalAgreedAmount),
     notes: d.notes,
@@ -321,6 +327,7 @@ export function serializePartnerWithSummary(
 ): SalesPartnerDTO {
   const summary = computePartnerSummary(
     partner.deliveries.map((d) => ({
+      status: d.status,
       billingMode: d.billingMode,
       totalAgreedAmount: Number(d.totalAgreedAmount),
     })),

@@ -8,6 +8,7 @@ import type {
   CreateProjectInput,
   CreateSpoolInput,
   CreateSupplyInput,
+  PartnerDeliveryDTO,
   PartnerDetailDTO,
   PartQrPayloadDTO,
   PrinterDTO,
@@ -22,6 +23,7 @@ import type {
   SpoolDTO,
   SpoolTransactionDTO,
   SupplyItemDTO,
+  TransitionDeliveryInput,
   TransitionPrintJobInput,
   UserSettingsDTO,
   WorkspaceRepository,
@@ -181,6 +183,12 @@ export function createApiRepository(): WorkspaceRepository {
     deletePartner: (id: string) => apiFetch<void>(`/api/partners/${id}`, { method: 'DELETE' }),
     deliverToPartner: (partnerId: string, input: CreatePartnerDeliveryInput) =>
       apiFetch<PartnerDetailDTO>(`/api/partners/${partnerId}/deliveries`, {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }),
+    listDeliveries: () => apiFetch<PartnerDeliveryDTO[]>('/api/deliveries'),
+    transitionDelivery: (deliveryId: string, input: TransitionDeliveryInput) =>
+      apiFetch<PartnerDeliveryDTO>(`/api/deliveries/${deliveryId}/transition`, {
         method: 'POST',
         body: JSON.stringify(input),
       }),

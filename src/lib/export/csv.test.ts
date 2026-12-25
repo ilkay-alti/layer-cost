@@ -82,7 +82,12 @@ describe('Excel uyumlu CSV dışa aktarma (UTF-8 BOM ve güvenlik)', () => {
         {
           id: 'd1',
           partnerId: 'p1',
+          status: 'DELIVERED',
           deliveryDate: '2026-12-20T10:00:00.000Z',
+          dispatchedAt: '2026-12-20T10:00:00.000Z',
+          deliveredAt: '2026-12-20T10:00:00.000Z',
+          trackingCode: null,
+          recipientName: null,
           billingMode: 'CONSIGNMENT',
           totalAgreedAmount: 2800,
           notes: '=tehlikeli',

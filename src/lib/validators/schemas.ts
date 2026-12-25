@@ -33,6 +33,7 @@ export const PRODUCT_STOCK_TX_TYPES = [
 ] as const;
 export const PARTNER_TYPES = ['CONSIGNMENT', 'WHOLESALE', 'ONLINE'] as const;
 export const PAYMENT_METHODS = ['CASH', 'BANK_TRANSFER', 'POS_CARD', 'OTHER'] as const;
+export const DELIVERY_STATUSES = ['PREPARING', 'IN_TRANSIT', 'DELIVERED', 'CANCELLED'] as const;
 
 export const hexColorSchema = z
   .string()
@@ -390,9 +391,19 @@ export const partnerDeliveryItemSchema = z.object({
 
 export const createPartnerDeliverySchema = z.object({
   deliveryDate: z.string().datetime().optional(),
+  status: z.enum(['PREPARING', 'IN_TRANSIT', 'DELIVERED']).default('PREPARING'),
+  trackingCode: z.string().trim().max(80).nullable().optional(),
+  recipientName: z.string().trim().max(80).nullable().optional(),
   billingMode: z.enum(PARTNER_TYPES).optional(),
   items: z.array(partnerDeliveryItemSchema).min(1, 'En az 1 parça eklemelisiniz.').max(50),
   notes: z.string().trim().max(1000).nullable().optional(),
+});
+
+export const transitionDeliverySchema = z.object({
+  nextStatus: z.enum(['IN_TRANSIT', 'DELIVERED', 'CANCELLED']),
+  trackingCode: z.string().trim().max(80).nullable().optional(),
+  recipientName: z.string().trim().max(80).nullable().optional(),
+  note: z.string().trim().max(500).optional(),
 });
 
 export const recordPartnerSaleSchema = z.object({

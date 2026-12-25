@@ -3,6 +3,8 @@ import { prisma } from '@/lib/prisma';
 import { handleApiError, requireUserId } from '@/lib/api-helpers';
 import {
   serializeJob,
+  serializePartnerDelivery,
+  serializePartnerStock,
   serializeProductStockTx,
   serializeProject,
 } from '@/lib/services/serializers';
@@ -24,7 +26,7 @@ export async function GET(
       return NextResponse.json({ error: 'Bu QR koda ait parça bulunamadı.' }, { status: 404 });
     }
 
-    const [activeJobs, partnerStocks, recentTxs] = await Promise.all([
+    const [activeJobs, partnerStocks, activeDeliveries, recentTxs] = await Promise.all([
       prisma.printJob.findMany({
         where: {
           userId: authResult.userId,
@@ -36,7 +38,16 @@ export async function GET(
       }),
       prisma.partnerProductStock.findMany({
         where: { userId: authResult.userId, projectId: project.id },
-        select: { quantity: true },
+        include: { partner: { select: { name: true } } },
+      }),
+      prisma.partnerDelivery.findMany({
+        where: {
+          userId: authResult.userId,
+          status: { in: ['PREPARING', 'IN_TRANSIT'] },
+          items: { some: { projectId: project.id } },
+        },
+        include: { items: true, partner: { select: { name: true } } },
+        orderBy: { deliveryDate: 'desc' },
       }),
       prisma.productStockTransaction.findMany({
         where: { userId: authResult.userId, projectId: project.id },
@@ -49,6 +60,10 @@ export async function GET(
       project: serializeProject(project),
       activeJobs: activeJobs.map(serializeJob),
       partnerStockQty: partnerStocks.reduce((sum, s) => sum + s.quantity, 0),
+      partnerDistributions: partnerStocks.map((s) =>
+        serializePartnerStock({ ...s, project: { name: s.partner.name } }),
+      ),
+      activeDeliveries: activeDeliveries.map(serializePartnerDelivery),
       recentTransactions: recentTxs.map(serializeProductStockTx),
     });
   } catch (err) {

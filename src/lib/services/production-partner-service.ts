@@ -3,6 +3,7 @@ import { ServiceError, type SpoolStatusValue } from './inventory-service';
 export type PartnerTypeValue = 'CONSIGNMENT' | 'WHOLESALE' | 'ONLINE';
 export type PaymentMethodValue = 'CASH' | 'BANK_TRANSFER' | 'POS_CARD' | 'OTHER';
 export type JobStatusValue = 'QUEUED' | 'PRINTING' | 'COMPLETED' | 'FAILED' | 'CANCELLED';
+export type DeliveryStatusValue = 'PREPARING' | 'IN_TRANSIT' | 'DELIVERED' | 'CANCELLED';
 
 export interface ProductionJobUsage {
   id: string;
@@ -138,7 +139,12 @@ export interface ProductionPartnerDbClient {
   createDelivery(data: {
     userId: string;
     partnerId: string;
+    status: DeliveryStatusValue;
     deliveryDate: Date;
+    dispatchedAt?: Date | null;
+    deliveredAt?: Date | null;
+    trackingCode?: string | null;
+    recipientName?: string | null;
     billingMode: PartnerTypeValue;
     totalAgreedAmount: number;
     notes?: string | null;
@@ -151,7 +157,37 @@ export interface ProductionPartnerDbClient {
       agreedUnitPrice: number;
       unitCogsSnapshot: number;
     }>;
-  }): Promise<{ id: string; billingMode: PartnerTypeValue; totalAgreedAmount: number }>;
+  }): Promise<{
+    id: string;
+    status?: DeliveryStatusValue;
+    billingMode: PartnerTypeValue;
+    totalAgreedAmount: number;
+  }>;
+  findDeliveryWithItems?: (id: string) => Promise<{
+    id: string;
+    userId: string;
+    partnerId: string;
+    status: DeliveryStatusValue;
+    billingMode: PartnerTypeValue;
+    items: Array<{
+      projectId: string | null;
+      projectNameSnapshot: string;
+      quantity: number;
+      agreedUnitPrice: number;
+      unitCogsSnapshot: number;
+    }>;
+  } | null>;
+  updateDeliveryStatus?: (
+    id: string,
+    data: {
+      status: DeliveryStatusValue;
+      dispatchedAt?: Date | null;
+      deliveredAt?: Date | null;
+      trackingCode?: string | null;
+      recipientName?: string | null;
+      notes?: string | null;
+    },
+  ) => Promise<void>;
   createSale(data: {
     userId: string;
     partnerId: string;
@@ -197,7 +233,11 @@ export interface PartnerSummaryMetrics {
 }
 
 export function computePartnerSummary(
-  deliveries: Array<{ billingMode: PartnerTypeValue; totalAgreedAmount: number }>,
+  deliveries: Array<{
+    status?: DeliveryStatusValue;
+    billingMode: PartnerTypeValue;
+    totalAgreedAmount: number;
+  }>,
   sales: Array<{ totalReceivable: number; estimatedProfit: number }>,
   payments: Array<{ amount: number }>,
   stocks: Array<{
@@ -219,7 +259,7 @@ export function computePartnerSummary(
   );
 
   const wholesaleReceivable = deliveries
-    .filter((d) => d.billingMode === 'WHOLESALE')
+    .filter((d) => d.billingMode === 'WHOLESALE' && (d.status ?? 'DELIVERED') === 'DELIVERED')
     .reduce((sum, d) => sum + d.totalAgreedAmount, 0);
 
   const consignmentReceivable = sales.reduce((sum, s) => sum + s.totalReceivable, 0);
@@ -427,6 +467,9 @@ export async function deliverToPartner(
   partnerId: string,
   input: {
     deliveryDate?: string;
+    status?: 'PREPARING' | 'IN_TRANSIT' | 'DELIVERED';
+    trackingCode?: string | null;
+    recipientName?: string | null;
     billingMode?: PartnerTypeValue;
     items: Array<{
       projectId: string;
@@ -446,8 +489,10 @@ export async function deliverToPartner(
     throw new ServiceError('Teslimat için en az 1 parça seçilmelidir.', 400);
   }
 
+  const status = input.status ?? 'DELIVERED';
   const billingMode = input.billingMode ?? partner.type;
-  const deliveryDate = input.deliveryDate ? new Date(input.deliveryDate) : new Date();
+  const now = new Date();
+  const deliveryDate = input.deliveryDate ? new Date(input.deliveryDate) : now;
 
   const resolvedItems: Array<{
     projectId: string;
@@ -483,21 +528,26 @@ export async function deliverToPartner(
       deltaQty: -item.quantity,
       balanceAfterQty: nextWarehouseQty,
       unitPrice: item.agreedUnitPrice,
-      note: `Teslimat: ${partner.name} (${item.quantity} adet)`,
+      note:
+        status === 'DELIVERED'
+          ? `Teslimat: ${partner.name} (${item.quantity} adet)`
+          : `Sevkiyat rezervasyonu (${status === 'PREPARING' ? 'Hazırlanıyor' : 'Yolda'}): ${partner.name}`,
     });
 
-    const isWholesale = billingMode === 'WHOLESALE';
-    await db.upsertPartnerStock({
-      userId,
-      partnerId: partner.id,
-      projectId: project.id,
-      quantityDelta: isWholesale ? 0 : item.quantity,
-      deliveredDelta: item.quantity,
-      soldDelta: isWholesale ? item.quantity : 0,
-      returnedDelta: 0,
-      lastAgreedUnitPrice: item.agreedUnitPrice,
-      lastUnitCogs: project.calculatedCogs,
-    });
+    if (status === 'DELIVERED') {
+      const isWholesale = billingMode === 'WHOLESALE';
+      await db.upsertPartnerStock({
+        userId,
+        partnerId: partner.id,
+        projectId: project.id,
+        quantityDelta: isWholesale ? 0 : item.quantity,
+        deliveredDelta: item.quantity,
+        soldDelta: isWholesale ? item.quantity : 0,
+        returnedDelta: 0,
+        lastAgreedUnitPrice: item.agreedUnitPrice,
+        lastUnitCogs: project.calculatedCogs,
+      });
+    }
 
     totalAgreedAmount += item.quantity * item.agreedUnitPrice;
     resolvedItems.push({
@@ -514,11 +564,98 @@ export async function deliverToPartner(
   return db.createDelivery({
     userId,
     partnerId: partner.id,
+    status,
     deliveryDate,
+    dispatchedAt: status === 'IN_TRANSIT' || status === 'DELIVERED' ? now : null,
+    deliveredAt: status === 'DELIVERED' ? now : null,
+    trackingCode: input.trackingCode ?? null,
+    recipientName: input.recipientName ?? null,
     billingMode,
     totalAgreedAmount: Number(totalAgreedAmount.toFixed(2)),
     notes: input.notes ?? null,
     items: resolvedItems,
+  });
+}
+
+export async function transitionDeliveryStatus(
+  db: ProductionPartnerDbClient,
+  userId: string,
+  deliveryId: string,
+  input: {
+    nextStatus: 'IN_TRANSIT' | 'DELIVERED' | 'CANCELLED';
+    trackingCode?: string | null;
+    recipientName?: string | null;
+    note?: string;
+  },
+): Promise<void> {
+  if (!db.findDeliveryWithItems || !db.updateDeliveryStatus) {
+    throw new ServiceError('Teslimat geçiş adaptörü tanımlı değil.', 500);
+  }
+  const delivery = await db.findDeliveryWithItems(deliveryId);
+  if (!delivery || delivery.userId !== userId) {
+    throw new ServiceError('Teslimat kaydı bulunamadı.', 404);
+  }
+  if (delivery.status === 'DELIVERED' || delivery.status === 'CANCELLED') {
+    throw new ServiceError('Bu teslimat zaten sonlandı; durumu tekrar değiştirilemez.', 409);
+  }
+
+  const now = new Date();
+  if (input.nextStatus === 'IN_TRANSIT') {
+    await db.updateDeliveryStatus(delivery.id, {
+      status: 'IN_TRANSIT',
+      dispatchedAt: now,
+      trackingCode: input.trackingCode ?? undefined,
+      notes: input.note ?? undefined,
+    });
+    return;
+  }
+
+  if (input.nextStatus === 'CANCELLED') {
+    for (const item of delivery.items) {
+      if (!item.projectId) continue;
+      const project = await db.findProjectById(item.projectId);
+      if (!project || project.userId !== userId) continue;
+      const restoredQty = project.warehouseStockQty + item.quantity;
+      await db.updateProjectStock(project.id, restoredQty);
+      await db.createProductStockTransaction({
+        userId,
+        projectId: project.id,
+        partnerId: delivery.partnerId,
+        type: 'PARTNER_RETURN',
+        deltaQty: item.quantity,
+        balanceAfterQty: restoredQty,
+        note: input.note ?? 'İptal edilen teslimat stoğa iade edildi',
+      });
+    }
+    await db.updateDeliveryStatus(delivery.id, {
+      status: 'CANCELLED',
+      notes: input.note ?? undefined,
+    });
+    return;
+  }
+
+  // DELIVERED: bayinin konsinye/toptan stoğuna işle
+  const isWholesale = delivery.billingMode === 'WHOLESALE';
+  for (const item of delivery.items) {
+    if (!item.projectId) continue;
+    await db.upsertPartnerStock({
+      userId,
+      partnerId: delivery.partnerId,
+      projectId: item.projectId,
+      quantityDelta: isWholesale ? 0 : item.quantity,
+      deliveredDelta: item.quantity,
+      soldDelta: isWholesale ? item.quantity : 0,
+      returnedDelta: 0,
+      lastAgreedUnitPrice: item.agreedUnitPrice,
+      lastUnitCogs: item.unitCogsSnapshot,
+    });
+  }
+  await db.updateDeliveryStatus(delivery.id, {
+    status: 'DELIVERED',
+    deliveredAt: now,
+    recipientName: input.recipientName ?? undefined,
+    trackingCode: input.trackingCode ?? undefined,
+    notes: input.note ?? undefined,
   });
 }
 

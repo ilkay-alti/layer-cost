@@ -163,6 +163,13 @@ enum PaymentMethod {
   OTHER
 }
 
+enum DeliveryStatus {
+  PREPARING
+  IN_TRANSIT
+  DELIVERED
+  CANCELLED
+}
+
 // ==========================================
 // ÇALIŞMA ALANI AYARLARI
 // ==========================================
@@ -539,20 +546,25 @@ model PartnerProductStock {
 }
 
 model PartnerDelivery {
-  id                String      @id @default(cuid())
+  id                String         @id @default(cuid())
   userId            String
   partnerId         String
-  deliveryDate      DateTime    @default(now())
-  billingMode       PartnerType @default(CONSIGNMENT)
-  totalAgreedAmount Decimal     @db.Decimal(10, 2)
-  notes             String?     @db.Text
-  createdAt         DateTime    @default(now())
+  status            DeliveryStatus @default(DELIVERED)
+  deliveryDate      DateTime       @default(now())
+  dispatchedAt      DateTime?
+  deliveredAt       DateTime?
+  trackingCode      String?
+  recipientName     String?
+  billingMode       PartnerType    @default(CONSIGNMENT)
+  totalAgreedAmount Decimal        @db.Decimal(10, 2)
+  notes             String?        @db.Text
+  createdAt         DateTime       @default(now())
 
   user    User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
   partner SalesPartner          @relation(fields: [partnerId], references: [id], onDelete: Cascade)
   items   PartnerDeliveryItem[]
 
-  @@index([userId, deliveryDate])
+  @@index([userId, status, deliveryDate])
   @@index([partnerId, deliveryDate])
 }
 
