@@ -1,0 +1,424 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ==========================================
+// AUTH.JS v5 MODELLERİ
+// ==========================================
+
+model User {
+  id            String    @id @default(cuid())
+  name          String?
+  email         String    @unique
+  emailVerified DateTime?
+  image         String?
+  passwordHash  String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  accounts          Account[]
+  sessions          Session[]
+  settings          UserSettings?
+  printers          Printer[]
+  spools            Spool[]
+  spoolTransactions SpoolTransaction[]
+  supplyItems       SupplyItem[]
+  projects          Project[]
+  printJobs         PrintJob[]
+}
+
+model Account {
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([provider, providerAccountId])
+  @@index([userId])
+}
+
+model Session {
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model VerificationToken {
+  identifier String
+  token      String
+  expires    DateTime
+
+  @@id([identifier, token])
+}
+
+// ==========================================
+// ENUM TANIMLARI
+// ==========================================
+
+enum CurrencyCode {
+  USD
+  EUR
+  TRY
+  GBP
+}
+
+enum FilamentMaterial {
+  PLA
+  PETG
+  ABS
+  ASA
+  TPU
+  PA
+  PC
+  PVA
+  HIPS
+  OTHER
+}
+
+enum SpoolStatus {
+  ACTIVE
+  LOW
+  EMPTY
+  ARCHIVED
+}
+
+enum SpoolTxType {
+  INITIAL
+  PRINT_DEDUCTION
+  QR_QUICK_DEDUCT
+  MANUAL_ADJUSTMENT
+  WEIGH_IN_SYNC
+  REVERSAL
+}
+
+enum AmsUnitType {
+  AMS
+  EXTERNAL
+}
+
+enum SupplyCategory {
+  HARDWARE
+  PACKAGING
+  CONSUMABLE
+  SHIPPING
+}
+
+enum SlicerFileType {
+  THREE_MF
+  GCODE
+  MANUAL
+}
+
+enum PrintJobStatus {
+  QUEUED
+  PRINTING
+  COMPLETED
+  FAILED
+  CANCELLED
+}
+
+// ==========================================
+// ÇALIŞMA ALANI AYARLARI
+// ==========================================
+
+model UserSettings {
+  id                       String       @id @default(cuid())
+  userId                   String       @unique
+  currency                 CurrencyCode @default(TRY)
+  electricityRatePerKwh    Decimal      @default(3.50) @db.Decimal(10, 4)
+  hourlyLaborRate          Decimal      @default(250.00) @db.Decimal(10, 2)
+  defaultFailureRatePct    Decimal      @default(10.00) @db.Decimal(5, 2)
+  defaultProfitMarginPct   Decimal      @default(35.00) @db.Decimal(5, 2)
+  defaultMarketplaceFeePct Decimal      @default(15.00) @db.Decimal(5, 2)
+  defaultVatPct            Decimal      @default(20.00) @db.Decimal(5, 2)
+  marketplaceFeeOnGross    Boolean      @default(true)
+  lowStockThresholdGrams   Int          @default(150)
+  updatedAt                DateTime     @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+// ==========================================
+// YAZICILAR & SANAL AMS
+// ==========================================
+
+model Printer {
+  id                 String   @id @default(cuid())
+  userId             String
+  name               String
+  brand              String   @default("Bambu Lab")
+  modelId            String?
+  nozzleDiameterMm   Decimal  @default(0.40) @db.Decimal(4, 2)
+  powerWatts         Int      @default(120)
+  purchasePrice      Decimal  @default(55000.00) @db.Decimal(10, 2)
+  lifespanHours      Int      @default(3000)
+  maintenancePerHour Decimal  @default(5.00) @db.Decimal(10, 4)
+  isDefault          Boolean  @default(false)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  amsUnits  AmsUnit[]
+  projects  Project[]
+  printJobs PrintJob[]
+
+  @@index([userId])
+}
+
+model AmsUnit {
+  id        String      @id @default(cuid())
+  printerId String
+  type      AmsUnitType @default(AMS)
+  unitIndex Int
+  name      String
+  slotCount Int         @default(4)
+
+  printer Printer   @relation(fields: [printerId], references: [id], onDelete: Cascade)
+  slots   AmsSlot[]
+
+  @@unique([printerId, unitIndex])
+  @@index([printerId])
+}
+
+model AmsSlot {
+  id        String  @id @default(cuid())
+  amsUnitId String
+  slotIndex Int
+  spoolId   String? @unique
+
+  amsUnit AmsUnit @relation(fields: [amsUnitId], references: [id], onDelete: Cascade)
+  spool   Spool?  @relation(fields: [spoolId], references: [id], onDelete: SetNull)
+
+  @@unique([amsUnitId, slotIndex])
+  @@index([amsUnitId])
+}
+
+// ==========================================
+// MAKARA STOĞU & HAREKET DEFTERİ
+// ==========================================
+
+model Spool {
+  id                     String           @id @default(cuid())
+  userId                 String
+  qrToken                String           @unique @default(cuid())
+  brand                  String
+  name                   String
+  material               FilamentMaterial @default(PLA)
+  subtype                String?
+  colorHex               String
+  colorName              String?
+  diameterMm             Decimal          @default(1.75) @db.Decimal(4, 2)
+  initialWeightGrams     Int              @default(1000)
+  remainingGrams         Int              @default(1000)
+  tareWeightGrams        Int?
+  purchasePrice          Decimal          @db.Decimal(10, 2)
+  lowStockThresholdGrams Int?
+  status                 SpoolStatus      @default(ACTIVE)
+  notes                  String?          @db.Text
+  createdAt              DateTime         @default(now())
+  updatedAt              DateTime         @updatedAt
+
+  user             User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  amsSlot          AmsSlot?
+  transactions     SpoolTransaction[]
+  projectFilaments ProjectFilament[]
+  jobUsages        PrintJobSpoolUsage[]
+
+  @@index([userId, status])
+  @@index([userId, material])
+}
+
+model SpoolTransaction {
+  id                    String      @id @default(cuid())
+  userId                String
+  spoolId               String
+  printJobId            String?
+  reversedTransactionId String?     @unique
+  type                  SpoolTxType
+  deltaGrams            Int
+  balanceAfterGrams     Int
+  note                  String?
+  createdAt             DateTime    @default(now())
+
+  user                User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  spool               Spool             @relation(fields: [spoolId], references: [id], onDelete: Cascade)
+  printJob            PrintJob?         @relation(fields: [printJobId], references: [id], onDelete: SetNull)
+  reversedTransaction SpoolTransaction? @relation("TxReversal", fields: [reversedTransactionId], references: [id], onDelete: SetNull)
+  reversal            SpoolTransaction? @relation("TxReversal")
+
+  @@index([userId, createdAt])
+  @@index([spoolId, createdAt])
+  @@index([printJobId])
+}
+
+// ==========================================
+// DONANIM & PAKETLEME KATALOĞU (BOM)
+// ==========================================
+
+model SupplyItem {
+  id          String         @id @default(cuid())
+  userId      String
+  name        String
+  category    SupplyCategory @default(HARDWARE)
+  unitCost    Decimal        @db.Decimal(10, 4)
+  unitLabel   String         @default("adet")
+  supplierUrl String?
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+
+  user            User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  projectBomItems ProjectBomItem[]
+
+  @@index([userId, category])
+}
+
+// ==========================================
+// YENİDEN KULLANILABİLİR PROJELER (TEKLİF & REÇETE)
+// ==========================================
+
+model Project {
+  id                    String         @id @default(cuid())
+  userId                String
+  printerId             String?
+  name                  String
+  description           String?        @db.Text
+  sourceFileName        String?
+  sourceFileType        SlicerFileType @default(THREE_MF)
+  selectedPlateIndex    Int            @default(1)
+  plateCount            Int            @default(1)
+  plateName             String?
+  slicerPrinterModelId  String?
+  nozzleDiameterMm      Decimal?       @db.Decimal(4, 2)
+  thumbnailDataUrl      String?        @db.Text
+  printTimeSeconds      Int
+  totalWeightGrams      Decimal        @db.Decimal(10, 2)
+  flushWeightGrams      Decimal        @default(0) @db.Decimal(10, 2)
+
+  // Maliyet girdileri
+  failureRatePct        Decimal        @db.Decimal(5, 2)
+  laborMinutes          Int            @default(0)
+  hourlyLaborRate       Decimal        @db.Decimal(10, 2)
+  electricityRatePerKwh Decimal        @db.Decimal(10, 4)
+  targetProfitMarginPct Decimal        @db.Decimal(5, 2)
+  marketplaceFeePct     Decimal        @default(0) @db.Decimal(5, 2)
+  vatPct                Decimal        @default(0) @db.Decimal(5, 2)
+  marketplaceFeeOnGross Boolean        @default(true)
+
+  // Hızlı listeleme için hesaplanmış özet
+  calculatedCogs        Decimal        @db.Decimal(10, 2)
+  suggestedRetailPrice  Decimal        @db.Decimal(10, 2)
+  estimatedNetProfit    Decimal        @db.Decimal(10, 2)
+
+  createdAt             DateTime       @default(now())
+  updatedAt             DateTime       @updatedAt
+
+  user      User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  printer   Printer?          @relation(fields: [printerId], references: [id], onDelete: SetNull)
+  filaments ProjectFilament[]
+  bomItems  ProjectBomItem[]
+  printJobs PrintJob[]
+
+  @@index([userId, updatedAt])
+}
+
+model ProjectFilament {
+  id                 String           @id @default(cuid())
+  projectId          String
+  spoolId            String?
+  slotIndex          Int
+  material           FilamentMaterial @default(PLA)
+  colorHex           String
+  modelGrams         Decimal          @db.Decimal(10, 2)
+  flushGrams         Decimal          @default(0) @db.Decimal(10, 2)
+  fallbackPricePerKg Decimal          @default(650.00) @db.Decimal(10, 2)
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  spool   Spool?  @relation(fields: [spoolId], references: [id], onDelete: SetNull)
+
+  @@index([projectId])
+  @@index([spoolId])
+}
+
+model ProjectBomItem {
+  id           String         @id @default(cuid())
+  projectId    String
+  supplyItemId String?
+  name         String
+  category     SupplyCategory @default(HARDWARE)
+  quantity     Decimal        @db.Decimal(10, 2)
+  unitCost     Decimal        @db.Decimal(10, 4)
+
+  project    Project     @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  supplyItem SupplyItem? @relation(fields: [supplyItemId], references: [id], onDelete: SetNull)
+
+  @@index([projectId])
+}
+
+// ==========================================
+// BASKI KAYITLARI (ÜRETİM & STOK DÜŞÜMÜ)
+// ==========================================
+
+model PrintJob {
+  id                     String         @id @default(cuid())
+  userId                 String
+  projectId              String?
+  printerId              String?
+  title                  String
+  status                 PrintJobStatus @default(COMPLETED)
+  quantity               Int            @default(1)
+  failureCompletionPct   Int?
+  actualPrintTimeSeconds Int
+  totalDeductedGrams     Int            @default(0)
+  realizedCogs           Decimal        @db.Decimal(10, 2)
+  salePrice              Decimal?       @db.Decimal(10, 2)
+  stockDeducted          Boolean        @default(false)
+  revertedAt             DateTime?
+  notes                  String?        @db.Text
+  startedAt              DateTime?
+  completedAt            DateTime?
+  createdAt              DateTime       @default(now())
+  updatedAt              DateTime       @updatedAt
+
+  user         User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  project      Project?             @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  printer      Printer?             @relation(fields: [printerId], references: [id], onDelete: SetNull)
+  spoolUsages  PrintJobSpoolUsage[]
+  transactions SpoolTransaction[]
+
+  @@index([userId, createdAt])
+  @@index([projectId])
+}
+
+model PrintJobSpoolUsage {
+  id                String  @id @default(cuid())
+  printJobId        String
+  spoolId           String?
+  spoolNameSnapshot String
+  plannedGrams      Int
+  deductedGrams     Int
+  unitCostPerGram   Decimal @db.Decimal(10, 5)
+
+  printJob PrintJob @relation(fields: [printJobId], references: [id], onDelete: Cascade)
+  spool    Spool?   @relation(fields: [spoolId], references: [id], onDelete: SetNull)
+
+  @@index([printJobId])
+  @@index([spoolId])
+}

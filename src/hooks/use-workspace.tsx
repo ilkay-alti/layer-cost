@@ -1,0 +1,133 @@
+'use client';
+
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { createApiRepository } from '@/lib/repository/api-repo';
+import { createDemoRepository, type DemoWorkspaceRepository } from '@/lib/repository/demo-repo';
+import type { WorkspaceRepository } from '@/lib/repository/types';
+
+export const DEMO_COOKIE_NAME = 'layercost_demo';
+
+function readDemoCookie(): boolean {
+  if (typeof document === 'undefined') return false;
+  return document.cookie
+    .split(';')
+    .map((c) => c.trim())
+    .some((c) => c === `${DEMO_COOKIE_NAME}=1`);
+}
+
+export function enableDemoModeCookie(): void {
+  if (typeof document === 'undefined') return;
+  document.cookie = `${DEMO_COOKIE_NAME}=1; path=/; max-age=2592000; SameSite=Lax`;
+}
+
+export function disableDemoModeCookie(): void {
+  if (typeof document === 'undefined') return;
+  document.cookie = `${DEMO_COOKIE_NAME}=; path=/; max-age=0; SameSite=Lax`;
+}
+
+interface WorkspaceContextValue {
+  isDemo: boolean;
+  repo: WorkspaceRepository;
+  lowStockCount: number;
+  refreshTrigger: number;
+  notifyChanged: () => void;
+  setLowStockCount: (count: number) => void;
+  resetDemoData: () => void;
+  enterDemoMode: () => void;
+  exitDemoMode: () => void;
+}
+
+const WorkspaceContext = createContext<WorkspaceContextValue | null>(null);
+
+export function WorkspaceProvider({
+  initialIsDemo,
+  children,
+}: {
+  initialIsDemo: boolean;
+  children: React.ReactNode;
+}) {
+  const [isDemo, setIsDemo] = useState(initialIsDemo);
+  const [lowStockCount, setLowStockCount] = useState(0);
+  const [refreshTrigger, setRefreshTrigger] = useState(0);
+
+  useEffect(() => {
+    setIsDemo(initialIsDemo || readDemoCookie());
+  }, [initialIsDemo]);
+
+  const demoRepo = useMemo<DemoWorkspaceRepository>(() => createDemoRepository(), []);
+  const apiRepo = useMemo<WorkspaceRepository>(() => createApiRepository(), []);
+  const repo = isDemo ? demoRepo : apiRepo;
+
+  const notifyChanged = useCallback(() => {
+    setRefreshTrigger((prev) => prev + 1);
+  }, []);
+
+  const resetDemoData = useCallback(() => {
+    demoRepo.resetDemo();
+    notifyChanged();
+  }, [demoRepo, notifyChanged]);
+
+  const enterDemoMode = useCallback(() => {
+    enableDemoModeCookie();
+    setIsDemo(true);
+    notifyChanged();
+  }, [notifyChanged]);
+
+  const exitDemoMode = useCallback(() => {
+    disableDemoModeCookie();
+    setIsDemo(false);
+    notifyChanged();
+  }, [notifyChanged]);
+
+  useEffect(() => {
+    let active = true;
+    repo
+      .listSpools()
+      .then((spools) => {
+        if (!active) return;
+        setLowStockCount(
+          spools.filter((s) => s.status === 'LOW' || s.status === 'EMPTY').length,
+        );
+      })
+      .catch(() => {
+        // Giriş yapılmamış sayfalarda sessizce yoksay
+      });
+    return () => {
+      active = false;
+    };
+  }, [repo, refreshTrigger]);
+
+  const value = useMemo<WorkspaceContextValue>(
+    () => ({
+      isDemo,
+      repo,
+      lowStockCount,
+      refreshTrigger,
+      notifyChanged,
+      setLowStockCount,
+      resetDemoData,
+      enterDemoMode,
+      exitDemoMode,
+    }),
+    [
+      isDemo,
+      repo,
+      lowStockCount,
+      refreshTrigger,
+      notifyChanged,
+      resetDemoData,
+      enterDemoMode,
+      exitDemoMode,
+    ],
+  );
+
+  return <WorkspaceContext.Provider value={value}>{children}</WorkspaceContext.Provider>;
+}
+
+export function useWorkspace(): WorkspaceContextValue {
+  const ctx = useContext(WorkspaceContext);
+  if (!ctx) {
+    throw new Error('useWorkspace yalnızca WorkspaceProvider içinde kullanılabilir.');
+  }
+  return ctx;
+}
