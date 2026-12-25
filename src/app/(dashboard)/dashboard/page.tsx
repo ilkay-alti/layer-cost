@@ -3,12 +3,23 @@
 import dynamic from 'next/dynamic';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { AlertTriangle, ArrowRight, Calculator, Disc3, TrendingUp, Wallet } from 'lucide-react';
+import {
+  AlertTriangle,
+  ArrowRight,
+  Calculator,
+  Disc3,
+  Package,
+  Store,
+  TrendingUp,
+  Wallet,
+} from 'lucide-react';
 import { useWorkspace } from '@/hooks/use-workspace';
 import { formatCurrency, formatGrams } from '@/lib/format';
 import type {
   PrinterDTO,
   PrintJobDTO,
+  ProjectDTO,
+  SalesPartnerDTO,
   SpoolDTO,
   UserSettingsDTO,
 } from '@/lib/repository/types';
@@ -34,16 +45,20 @@ export default function DashboardPage() {
     spools: SpoolDTO[];
     printers: PrinterDTO[];
     jobs: PrintJobDTO[];
+    projects: ProjectDTO[];
+    partners: SalesPartnerDTO[];
   } | null>(null);
 
   const load = useCallback(async () => {
-    const [settings, spools, printers, jobs] = await Promise.all([
+    const [settings, spools, printers, jobs, projects, partners] = await Promise.all([
       repo.getSettings(),
       repo.listSpools(),
       repo.listPrinters(),
       repo.listJobs(),
+      repo.listProjects(),
+      repo.listPartners(),
     ]);
-    setData({ settings, spools, printers, jobs });
+    setData({ settings, spools, printers, jobs, projects, partners });
   }, [repo]);
 
   useEffect(() => {
@@ -87,6 +102,19 @@ export default function DashboardPage() {
         Satış: Number((j.salePrice ?? 0).toFixed(2)),
       }));
 
+    const warehouseFinishedQty = data.projects.reduce((sum, p) => sum + p.warehouseStockQty, 0);
+    const partnerFinishedQty = data.partners.reduce(
+      (sum, p) => sum + p.summary.currentStockQty,
+      0,
+    );
+    const partnerPendingReceivable = data.partners.reduce(
+      (sum, p) => sum + p.summary.pendingReceivable,
+      0,
+    );
+    const activePrintsCount = data.jobs.filter(
+      (j) => j.status === 'PRINTING' || j.status === 'QUEUED',
+    ).length;
+
     return {
       totalGrams,
       inventoryValue,
@@ -94,6 +122,10 @@ export default function DashboardPage() {
       netProfit,
       materialData,
       recentJobsChart,
+      warehouseFinishedQty,
+      partnerFinishedQty,
+      partnerPendingReceivable,
+      activePrintsCount,
     };
   }, [data]);
 
@@ -168,6 +200,45 @@ export default function DashboardPage() {
             {formatCurrency(metrics.netProfit, cur)}
           </p>
         </Card>
+      </div>
+
+      {/* Mamul Stok & Bayi Alacak Şeridi */}
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Link href="/projects">
+          <Card className="flex items-center justify-between p-5 transition-colors hover:border-cyan-500/40">
+            <div className="flex items-center gap-3.5">
+              <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-cyan-500/30 bg-cyan-500/10 text-cyan-400">
+                <Package className="h-5 w-5" />
+              </div>
+              <div>
+                <p className="text-xs text-zinc-400">Mamul Ürün Stoğu & Aktif Üretim</p>
+                <p className="mt-0.5 font-mono text-lg font-bold text-zinc-50">
+                  {metrics.warehouseFinishedQty} atölye · {metrics.partnerFinishedQty} bayilerde
+                </p>
+              </div>
+            </div>
+            <Badge tone={metrics.activePrintsCount > 0 ? 'cyan' : 'default'}>
+              {metrics.activePrintsCount} aktif baskı
+            </Badge>
+          </Card>
+        </Link>
+
+        <Link href="/partners">
+          <Card className="flex items-center justify-between border-amber-500/25 bg-amber-500/5 p-5 transition-colors hover:border-amber-500/50">
+            <div className="flex items-center gap-3.5">
+              <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-amber-500/30 bg-amber-500/10 text-amber-400">
+                <Store className="h-5 w-5" />
+              </div>
+              <div>
+                <p className="text-xs text-amber-300">Bayilerden Bekleyen Alacak</p>
+                <p className="mt-0.5 font-mono text-lg font-extrabold text-amber-300">
+                  {formatCurrency(metrics.partnerPendingReceivable, cur)}
+                </p>
+              </div>
+            </div>
+            <ArrowRight className="h-4 w-4 text-amber-400" />
+          </Card>
+        </Link>
       </div>
 
       <DashboardCharts

@@ -77,6 +77,12 @@ Dilimlenmiş `.3mf` (Bambu Studio / OrcaSlicer) veya `.gcode` (Bambu / Orca / Pr
 - **Excel Uyumlu CSV Export (`src/lib/export/csv.ts`):** Makara stoğu ve baskı geçmişini UTF-8 BOM + `;` ayraç ve CSV Formula Injection korumasıyla indirir.
 - **Performans:** `next dev --turbopack`, Recharts `next/dynamic` kod bölme, `optimizePackageImports` ve bellek içi önbellekli demo deposu.
 
+### 7. Parça QR Üretim Akışı (`/p/[qrToken]`), Mamul Stok & Satış Noktaları (`/partners`)
+
+- **Akıllı Parça QR Akışı:** Her proje/parça sabit bir QR koda sahiptir (Termal 50×30 mm & A4 etiket). Telefondan okutulduğunda aktif bir baskı (`QUEUED`/`PRINTING`) varsa tek elle **Başlat → Tamamlandı (+Mamul Stok & -Filament) / Hata Oldu (%X)** ekranını açar; aktif baskı yoksa yeni iş emri başlatma, mamul stok düzenleme veya bayiye hızlı teslimat sunar.
+- **Mamul Ürün Stok Defteri (`ProductStockTransaction`):** Atölyede üretilen parçaların adedi ve tüm giriş/çıkış hareketleri (üretim, geri alma, doğrudan satış, bayi sevkiyatı, bayi iadesi) izlenir.
+- **Satış Noktaları & Konsinye Cari Takibi:** Mağaza, kafe ve toptan bayilere hangi parçadan kaç adet ve kaçtan teslim edildiği, bayide kalan stok, **satış bildirimiyle doğan alacak**, bayiden iade ve tahsilatlar (Nakit / Havale / POS) uçtan uca yönetilir; Excel uyumlu CSV olarak indirilebilir.
+
 ---
 
 ## Sistem Mimarisi

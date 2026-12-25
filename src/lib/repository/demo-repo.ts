@@ -1,26 +1,38 @@
+import { computePartnerSummary } from '@/lib/services/production-partner-service';
 import { createDemoSeed } from './demo-seed';
 import type {
+  AdjustProductStockInput,
   AdjustSpoolInput,
   AmsUnitDTO,
+  CreatePartnerDeliveryInput,
+  CreatePartnerInput,
   CreatePrinterInput,
   CreatePrintJobInput,
   CreateProjectInput,
   CreateSpoolInput,
   CreateSupplyInput,
+  PartnerDetailDTO,
+  PartQrPayloadDTO,
   PrinterDTO,
   PrintJobDTO,
+  ProductStockTransactionDTO,
   ProjectDTO,
   QrQuickActionInput,
+  RecordPartnerPaymentInput,
+  RecordPartnerSaleInput,
+  ReturnPartnerStockInput,
+  SalesPartnerDTO,
   SpoolDTO,
   SpoolStatus,
   SpoolTransactionDTO,
   SupplyItemDTO,
+  TransitionPrintJobInput,
   UserSettingsDTO,
   WorkspaceRepository,
   WorkspaceSnapshot,
 } from './types';
 
-const STORAGE_KEY = 'layercost_demo_workspace_v1';
+const STORAGE_KEY = 'layercost_demo_workspace_v2';
 
 function createId(prefix: string): string {
   const rand = Math.random().toString(36).slice(2, 9);
@@ -517,12 +529,42 @@ export function createDemoRepository(): DemoWorkspaceRepository {
       return structuredClone(project);
     },
 
+    async getProjectByQr(qrToken: string): Promise<PartQrPayloadDTO> {
+      const snap = read();
+      const project = snap.projects.find((p) => p.qrToken === qrToken);
+      if (!project) throw new Error('Bu QR koda ait parça bulunamadı.');
+      const activeJobs = snap.jobs
+        .filter(
+          (j) =>
+            j.projectId === project.id && (j.status === 'PRINTING' || j.status === 'QUEUED'),
+        )
+        .sort((a, b) => (a.status === 'PRINTING' ? -1 : b.status === 'PRINTING' ? 1 : 0));
+      const partnerStockQty = snap.partnerStocks
+        .filter((s) => s.projectId === project.id)
+        .reduce((sum, s) => sum + s.quantity, 0);
+      const recentTransactions = snap.productStockTxs
+        .filter((t) => t.projectId === project.id)
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+        .slice(0, 10);
+
+      return structuredClone({
+        project,
+        activeJobs,
+        partnerStockQty,
+        recentTransactions,
+      });
+    },
+
     async createProject(input: CreateProjectInput): Promise<ProjectDTO> {
       const snap = read();
       const now = new Date().toISOString();
       const project: ProjectDTO = {
         id: createId('proj'),
         printerId: input.printerId ?? null,
+        qrToken: `LC-PART-${Math.random().toString(36).slice(2, 8).toUpperCase()}`,
+        sku: input.sku ?? null,
+        warehouseStockQty: input.warehouseStockQty ?? 0,
+        minStockQty: input.minStockQty ?? 3,
         name: input.name,
         description: input.description ?? null,
         sourceFileName: input.sourceFileName ?? null,
@@ -570,6 +612,49 @@ export function createDemoRepository(): DemoWorkspaceRepository {
       const snap = read();
       snap.projects = snap.projects.filter((p) => p.id !== id);
       commit(snap);
+    },
+
+    async listProjectStockTxs(projectId: string): Promise<ProductStockTransactionDTO[]> {
+      const snap = read();
+      return structuredClone(
+        snap.productStockTxs
+          .filter((t) => t.projectId === projectId)
+          .sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
+      );
+    },
+
+    async adjustProjectStock(projectId: string, input: AdjustProductStockInput) {
+      const snap = read();
+      const project = snap.projects.find((p) => p.id === projectId);
+      if (!project) throw new Error('Parça bulunamadı.');
+      const nextQty = project.warehouseStockQty + input.deltaQty;
+      if (nextQty < 0) {
+        throw new Error(
+          `Atölye mamul stoğu yetersiz (Mevcut: ${project.warehouseStockQty} adet).`,
+        );
+      }
+      const now = new Date().toISOString();
+      project.warehouseStockQty = nextQty;
+      project.updatedAt = now;
+      const transaction: ProductStockTransactionDTO = {
+        id: createId('ptx'),
+        projectId: project.id,
+        printJobId: null,
+        partnerId: null,
+        type: input.type,
+        deltaQty: input.deltaQty,
+        balanceAfterQty: nextQty,
+        unitPrice: input.unitPrice ?? null,
+        note:
+          input.note ??
+          (input.type === 'DIRECT_SALE'
+            ? 'Doğrudan perakende satış'
+            : 'Manuel mamul stok ayarı'),
+        createdAt: now,
+      };
+      snap.productStockTxs.unshift(transaction);
+      commit(snap);
+      return structuredClone({ project, transaction });
     },
 
     async listJobs(): Promise<PrintJobDTO[]> {
@@ -638,6 +723,28 @@ export function createDemoRepository(): DemoWorkspaceRepository {
         });
       }
 
+      let productStockAdded = 0;
+      if (input.status === 'COMPLETED' && input.projectId) {
+        const project = snap.projects.find((p) => p.id === input.projectId);
+        if (project) {
+          project.warehouseStockQty += input.quantity;
+          project.updatedAt = now;
+          productStockAdded = input.quantity;
+          snap.productStockTxs.unshift({
+            id: createId('ptx'),
+            projectId: project.id,
+            printJobId: jobId,
+            partnerId: null,
+            type: 'PRINT_COMPLETED',
+            deltaQty: input.quantity,
+            balanceAfterQty: project.warehouseStockQty,
+            unitPrice: null,
+            note: `Üretim tamamlandı: ${input.title}`,
+            createdAt: now,
+          });
+        }
+      }
+
       const job: PrintJobDTO = {
         id: jobId,
         projectId: input.projectId ?? null,
@@ -651,12 +758,126 @@ export function createDemoRepository(): DemoWorkspaceRepository {
         realizedCogs: input.realizedCogs,
         salePrice: input.salePrice ?? null,
         stockDeducted: totalDeductedGrams > 0,
+        productStockAdded,
         revertedAt: null,
         notes: input.notes ?? null,
+        startedAt: input.status === 'PRINTING' || shouldDeduct ? now : null,
+        completedAt: shouldDeduct ? now : null,
         createdAt: now,
         spoolUsages,
       };
       snap.jobs.unshift(job);
+      commit(snap);
+      return structuredClone(job);
+    },
+
+    async transitionJob(jobId: string, input: TransitionPrintJobInput): Promise<PrintJobDTO> {
+      const snap = read();
+      const job = snap.jobs.find((j) => j.id === jobId);
+      if (!job) throw new Error('Baskı kaydı bulunamadı.');
+      if (job.status === 'COMPLETED' || job.status === 'FAILED' || job.status === 'CANCELLED') {
+        throw new Error('Bu baskı kaydı zaten sonlandı; durumu tekrar değiştirilemez.');
+      }
+
+      const now = new Date().toISOString();
+      if (input.nextStatus === 'PRINTING') {
+        job.status = 'PRINTING';
+        job.startedAt = now;
+        if (input.note) job.notes = input.note;
+        commit(snap);
+        return structuredClone(job);
+      }
+
+      if (input.nextStatus === 'CANCELLED') {
+        job.status = 'CANCELLED';
+        job.completedAt = now;
+        if (input.note) job.notes = input.note;
+        commit(snap);
+        return structuredClone(job);
+      }
+
+      const isFailed = input.nextStatus === 'FAILED';
+      if (
+        isFailed &&
+        (!input.failureCompletionPct ||
+          input.failureCompletionPct < 1 ||
+          input.failureCompletionPct > 100)
+      ) {
+        throw new Error('Başarısız baskı için %1–100 arasında tamamlanma oranı gereklidir.');
+      }
+
+      const factor = isFailed ? (input.failureCompletionPct ?? 100) / 100 : 1;
+      let totalDeducted = 0;
+
+      for (const usage of job.spoolUsages) {
+        const desired = Math.round(usage.plannedGrams * factor);
+        let actualDeducted = 0;
+        if (usage.spoolId && desired > 0) {
+          const spool = snap.spools.find((s) => s.id === usage.spoolId);
+          if (spool) {
+            const before = spool.remainingGrams;
+            const after = Math.max(0, before - desired);
+            actualDeducted = before - after;
+            spool.remainingGrams = after;
+            spool.status = computeSpoolStatus(
+              after,
+              spool.lowStockThresholdGrams,
+              snap.settings.lowStockThresholdGrams,
+              spool.status,
+            );
+            spool.updatedAt = now;
+            if (actualDeducted > 0) {
+              snap.transactions.unshift({
+                id: createId('tx'),
+                spoolId: spool.id,
+                printJobId: job.id,
+                reversedTransactionId: null,
+                type: 'PRINT_DEDUCTION',
+                deltaGrams: -actualDeducted,
+                balanceAfterGrams: after,
+                note: isFailed
+                  ? `Baskı (Hatalı %${input.failureCompletionPct}): ${job.title}`
+                  : `Baskı Tamamlandı: ${job.title}`,
+                createdAt: now,
+              });
+            }
+          }
+        }
+        usage.deductedGrams = actualDeducted;
+        totalDeducted += actualDeducted;
+      }
+
+      let productStockAdded = 0;
+      if (!isFailed && job.projectId) {
+        const project = snap.projects.find((p) => p.id === job.projectId);
+        if (project) {
+          project.warehouseStockQty += job.quantity;
+          project.updatedAt = now;
+          productStockAdded = job.quantity;
+          snap.productStockTxs.unshift({
+            id: createId('ptx'),
+            projectId: project.id,
+            printJobId: job.id,
+            partnerId: null,
+            type: 'PRINT_COMPLETED',
+            deltaQty: job.quantity,
+            balanceAfterQty: project.warehouseStockQty,
+            unitPrice: null,
+            note: `Üretim tamamlandı: ${job.title}`,
+            createdAt: now,
+          });
+        }
+      }
+
+      job.status = input.nextStatus;
+      job.failureCompletionPct = isFailed ? (input.failureCompletionPct ?? 100) : null;
+      job.totalDeductedGrams = totalDeducted;
+      job.realizedCogs = Number((job.realizedCogs * factor).toFixed(2));
+      job.stockDeducted = totalDeducted > 0;
+      job.productStockAdded = productStockAdded;
+      job.completedAt = now;
+      if (input.note) job.notes = input.note;
+
       commit(snap);
       return structuredClone(job);
     },
@@ -699,9 +920,324 @@ export function createDemoRepository(): DemoWorkspaceRepository {
         });
       }
 
+      if (job.projectId && job.productStockAdded > 0) {
+        const project = snap.projects.find((p) => p.id === job.projectId);
+        if (project) {
+          const after = Math.max(0, project.warehouseStockQty - job.productStockAdded);
+          const actualDelta = after - project.warehouseStockQty;
+          project.warehouseStockQty = after;
+          project.updatedAt = now;
+          if (actualDelta !== 0) {
+            snap.productStockTxs.unshift({
+              id: createId('ptx'),
+              projectId: project.id,
+              printJobId: job.id,
+              partnerId: null,
+              type: 'PRINT_REVERT',
+              deltaQty: actualDelta,
+              balanceAfterQty: after,
+              unitPrice: null,
+              note: `Baskı geri alındı: ${job.title}`,
+              createdAt: now,
+            });
+          }
+        }
+      }
+
       job.revertedAt = now;
       commit(snap);
       return structuredClone(job);
+    },
+
+    async listPartners(): Promise<SalesPartnerDTO[]> {
+      const snap = read();
+      return snap.partners.map((partner) => {
+        const deliveries = snap.partnerDeliveries.filter((d) => d.partnerId === partner.id);
+        const sales = snap.partnerSales.filter((s) => s.partnerId === partner.id);
+        const payments = snap.partnerPayments.filter((p) => p.partnerId === partner.id);
+        const stocks = snap.partnerStocks.filter((st) => st.partnerId === partner.id);
+        return structuredClone({
+          ...partner,
+          summary: computePartnerSummary(deliveries, sales, payments, stocks),
+        });
+      });
+    },
+
+    async getPartnerDetail(id: string): Promise<PartnerDetailDTO> {
+      const snap = read();
+      const base = snap.partners.find((p) => p.id === id);
+      if (!base) throw new Error('Satış noktası bulunamadı.');
+      const deliveries = snap.partnerDeliveries
+        .filter((d) => d.partnerId === id)
+        .sort((a, b) => b.deliveryDate.localeCompare(a.deliveryDate));
+      const sales = snap.partnerSales
+        .filter((s) => s.partnerId === id)
+        .sort((a, b) => b.soldAt.localeCompare(a.soldAt));
+      const payments = snap.partnerPayments
+        .filter((p) => p.partnerId === id)
+        .sort((a, b) => b.paidAt.localeCompare(a.paidAt));
+      const stocks = snap.partnerStocks.filter((st) => st.partnerId === id);
+
+      return structuredClone({
+        partner: {
+          ...base,
+          summary: computePartnerSummary(deliveries, sales, payments, stocks),
+        },
+        stocks,
+        deliveries,
+        sales,
+        payments,
+      });
+    },
+
+    async createPartner(input: CreatePartnerInput): Promise<SalesPartnerDTO> {
+      const snap = read();
+      const now = new Date().toISOString();
+      const base = {
+        id: createId('partner'),
+        name: input.name,
+        type: input.type,
+        contactName: input.contactName ?? null,
+        phone: input.phone ?? null,
+        location: input.location ?? null,
+        defaultCommissionPct: input.defaultCommissionPct,
+        notes: input.notes ?? null,
+        isActive: true,
+        createdAt: now,
+      };
+      snap.partners.unshift(base);
+      commit(snap);
+      return structuredClone({
+        ...base,
+        summary: computePartnerSummary([], [], [], []),
+      });
+    },
+
+    async updatePartner(id: string, patch): Promise<SalesPartnerDTO> {
+      const snap = read();
+      const target = snap.partners.find((p) => p.id === id);
+      if (!target) throw new Error('Satış noktası bulunamadı.');
+      Object.assign(target, patch);
+      commit(snap);
+      const detail = await this.getPartnerDetail(id);
+      return detail.partner;
+    },
+
+    async deletePartner(id: string): Promise<void> {
+      const snap = read();
+      snap.partners = snap.partners.filter((p) => p.id !== id);
+      snap.partnerStocks = snap.partnerStocks.filter((s) => s.partnerId !== id);
+      commit(snap);
+    },
+
+    async deliverToPartner(
+      partnerId: string,
+      input: CreatePartnerDeliveryInput,
+    ): Promise<PartnerDetailDTO> {
+      const snap = read();
+      const partner = snap.partners.find((p) => p.id === partnerId);
+      if (!partner) throw new Error('Satış noktası bulunamadı.');
+      if (input.items.length === 0) throw new Error('En az 1 parça seçmelisiniz.');
+
+      const now = new Date().toISOString();
+      const billingMode = input.billingMode ?? partner.type;
+      const isWholesale = billingMode === 'WHOLESALE';
+
+      // Önce tüm stok yeterliliğini atomik olarak doğrula
+      for (const item of input.items) {
+        const proj = snap.projects.find((p) => p.id === item.projectId);
+        if (!proj) throw new Error('Teslim edilmek istenen parça bulunamadı.');
+        if (proj.warehouseStockQty < item.quantity) {
+          throw new Error(
+            `"${proj.name}" için atölye mamul stoğu yetersiz (Mevcut: ${proj.warehouseStockQty} adet, İstenen: ${item.quantity} adet).`,
+          );
+        }
+      }
+
+      let totalAgreedAmount = 0;
+      const deliveryItems = [];
+
+      for (const item of input.items) {
+        const proj = snap.projects.find((p) => p.id === item.projectId)!;
+        proj.warehouseStockQty -= item.quantity;
+        proj.updatedAt = now;
+        snap.productStockTxs.unshift({
+          id: createId('ptx'),
+          projectId: proj.id,
+          printJobId: null,
+          partnerId,
+          type: 'PARTNER_DELIVERY',
+          deltaQty: -item.quantity,
+          balanceAfterQty: proj.warehouseStockQty,
+          unitPrice: item.agreedUnitPrice,
+          note: `Teslimat: ${partner.name} (${item.quantity} adet)`,
+          createdAt: now,
+        });
+
+        const existingStock = snap.partnerStocks.find(
+          (s) => s.partnerId === partnerId && s.projectId === proj.id,
+        );
+        if (existingStock) {
+          existingStock.quantity += isWholesale ? 0 : item.quantity;
+          existingStock.deliveredTotalQty += item.quantity;
+          existingStock.soldTotalQty += isWholesale ? item.quantity : 0;
+          existingStock.lastAgreedUnitPrice = item.agreedUnitPrice;
+          existingStock.lastUnitCogs = proj.calculatedCogs;
+          existingStock.updatedAt = now;
+        } else {
+          snap.partnerStocks.push({
+            id: createId('ps'),
+            partnerId,
+            projectId: proj.id,
+            projectName: proj.name,
+            quantity: isWholesale ? 0 : item.quantity,
+            deliveredTotalQty: item.quantity,
+            soldTotalQty: isWholesale ? item.quantity : 0,
+            returnedTotalQty: 0,
+            lastAgreedUnitPrice: item.agreedUnitPrice,
+            lastUnitCogs: proj.calculatedCogs,
+            updatedAt: now,
+          });
+        }
+
+        totalAgreedAmount += item.quantity * item.agreedUnitPrice;
+        deliveryItems.push({
+          id: createId('deli'),
+          projectId: proj.id,
+          projectNameSnapshot: proj.name,
+          quantity: item.quantity,
+          shelfPrice: item.shelfPrice ?? null,
+          commissionPct: item.commissionPct,
+          agreedUnitPrice: item.agreedUnitPrice,
+          unitCogsSnapshot: proj.calculatedCogs,
+        });
+      }
+
+      snap.partnerDeliveries.unshift({
+        id: createId('del'),
+        partnerId,
+        deliveryDate: input.deliveryDate ?? now,
+        billingMode,
+        totalAgreedAmount: Number(totalAgreedAmount.toFixed(2)),
+        notes: input.notes ?? null,
+        createdAt: now,
+        items: deliveryItems,
+      });
+
+      commit(snap);
+      return this.getPartnerDetail(partnerId);
+    },
+
+    async recordPartnerSale(
+      partnerId: string,
+      input: RecordPartnerSaleInput,
+    ): Promise<PartnerDetailDTO> {
+      const snap = read();
+      const partner = snap.partners.find((p) => p.id === partnerId);
+      if (!partner) throw new Error('Satış noktası bulunamadı.');
+      const stock = snap.partnerStocks.find(
+        (s) => s.partnerId === partnerId && s.projectId === input.projectId,
+      );
+      if (!stock || stock.quantity < input.quantity) {
+        throw new Error(
+          `Bayide bu parça için yeterli stok yok (Mevcut: ${stock?.quantity ?? 0} adet).`,
+        );
+      }
+
+      const now = new Date().toISOString();
+      stock.quantity -= input.quantity;
+      stock.soldTotalQty += input.quantity;
+      stock.lastAgreedUnitPrice = input.agreedUnitPrice;
+      stock.updatedAt = now;
+
+      const totalReceivable = Number((input.quantity * input.agreedUnitPrice).toFixed(2));
+      const estimatedProfit = Number(
+        (input.quantity * (input.agreedUnitPrice - stock.lastUnitCogs)).toFixed(2),
+      );
+
+      snap.partnerSales.unshift({
+        id: createId('psale'),
+        partnerId,
+        projectId: input.projectId,
+        projectNameSnapshot: stock.projectName,
+        quantity: input.quantity,
+        agreedUnitPrice: input.agreedUnitPrice,
+        unitCogsSnapshot: stock.lastUnitCogs,
+        totalReceivable,
+        estimatedProfit,
+        soldAt: input.soldAt ?? now,
+        note: input.note ?? null,
+        createdAt: now,
+      });
+
+      commit(snap);
+      return this.getPartnerDetail(partnerId);
+    },
+
+    async returnFromPartner(
+      partnerId: string,
+      input: ReturnPartnerStockInput,
+    ): Promise<PartnerDetailDTO> {
+      const snap = read();
+      const partner = snap.partners.find((p) => p.id === partnerId);
+      if (!partner) throw new Error('Satış noktası bulunamadı.');
+      const stock = snap.partnerStocks.find(
+        (s) => s.partnerId === partnerId && s.projectId === input.projectId,
+      );
+      if (!stock || stock.quantity < input.quantity) {
+        throw new Error(
+          `Bayide iade alınabilecek yeterli stok yok (Mevcut: ${stock?.quantity ?? 0} adet).`,
+        );
+      }
+      const proj = snap.projects.find((p) => p.id === input.projectId);
+      if (!proj) throw new Error('Parça bulunamadı.');
+
+      const now = new Date().toISOString();
+      stock.quantity -= input.quantity;
+      stock.returnedTotalQty += input.quantity;
+      stock.updatedAt = now;
+
+      proj.warehouseStockQty += input.quantity;
+      proj.updatedAt = now;
+      snap.productStockTxs.unshift({
+        id: createId('ptx'),
+        projectId: proj.id,
+        printJobId: null,
+        partnerId,
+        type: 'PARTNER_RETURN',
+        deltaQty: input.quantity,
+        balanceAfterQty: proj.warehouseStockQty,
+        unitPrice: null,
+        note: input.note ?? `Bayiden iade: ${partner.name}`,
+        createdAt: now,
+      });
+
+      commit(snap);
+      return this.getPartnerDetail(partnerId);
+    },
+
+    async recordPartnerPayment(
+      partnerId: string,
+      input: RecordPartnerPaymentInput,
+    ): Promise<PartnerDetailDTO> {
+      const snap = read();
+      const partner = snap.partners.find((p) => p.id === partnerId);
+      if (!partner) throw new Error('Satış noktası bulunamadı.');
+      if (!Number.isFinite(input.amount) || input.amount <= 0) {
+        throw new Error('Ödeme tutarı 0’dan büyük olmalıdır.');
+      }
+      const now = new Date().toISOString();
+      snap.partnerPayments.unshift({
+        id: createId('ppay'),
+        partnerId,
+        amount: Number(input.amount.toFixed(2)),
+        method: input.method,
+        paidAt: input.paidAt ?? now,
+        note: input.note ?? null,
+        createdAt: now,
+      });
+      commit(snap);
+      return this.getPartnerDetail(partnerId);
     },
   };
 }

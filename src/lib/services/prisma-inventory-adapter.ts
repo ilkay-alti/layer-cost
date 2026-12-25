@@ -117,6 +117,9 @@ export function createPrismaInventoryAdapter(tx: TxClient): InventoryDbClient {
           realizedCogs: data.realizedCogs,
           salePrice: data.salePrice ?? null,
           stockDeducted: data.stockDeducted,
+          productStockAdded: data.productStockAdded ?? 0,
+          startedAt: data.startedAt ?? null,
+          completedAt: data.completedAt ?? null,
           notes: data.notes ?? null,
           spoolUsages: {
             create: data.usages.map((u) => ({
@@ -132,10 +135,12 @@ export function createPrismaInventoryAdapter(tx: TxClient): InventoryDbClient {
       return {
         id: job.id,
         userId: job.userId,
+        projectId: job.projectId,
         title: job.title,
         status: job.status,
         totalDeductedGrams: job.totalDeductedGrams,
         stockDeducted: job.stockDeducted,
+        productStockAdded: job.productStockAdded,
         revertedAt: job.revertedAt,
       };
     },
@@ -145,10 +150,12 @@ export function createPrismaInventoryAdapter(tx: TxClient): InventoryDbClient {
       return {
         id: job.id,
         userId: job.userId,
+        projectId: job.projectId,
         title: job.title,
         status: job.status,
         totalDeductedGrams: job.totalDeductedGrams,
         stockDeducted: job.stockDeducted,
+        productStockAdded: job.productStockAdded,
         revertedAt: job.revertedAt,
       };
     },
@@ -176,12 +183,40 @@ export function createPrismaInventoryAdapter(tx: TxClient): InventoryDbClient {
       return {
         id: job.id,
         userId: job.userId,
+        projectId: job.projectId,
         title: job.title,
         status: job.status,
         totalDeductedGrams: job.totalDeductedGrams,
         stockDeducted: job.stockDeducted,
+        productStockAdded: job.productStockAdded,
         revertedAt: job.revertedAt,
       };
+    },
+    async adjustProjectStockForJob(data) {
+      const proj = await tx.project.findFirst({
+        where: { id: data.projectId, userId: data.userId },
+      });
+      if (!proj) return 0;
+      const after = Math.max(0, proj.warehouseStockQty + data.deltaQty);
+      const actualDelta = after - proj.warehouseStockQty;
+      await tx.project.update({
+        where: { id: proj.id },
+        data: { warehouseStockQty: after },
+      });
+      if (actualDelta !== 0) {
+        await tx.productStockTransaction.create({
+          data: {
+            userId: data.userId,
+            projectId: proj.id,
+            printJobId: data.printJobId,
+            type: data.type,
+            deltaQty: actualDelta,
+            balanceAfterQty: after,
+            note: data.note,
+          },
+        });
+      }
+      return after;
     },
   };
 }

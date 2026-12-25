@@ -13,6 +13,15 @@ export type AmsUnitType = 'AMS' | 'EXTERNAL';
 export type SupplyCategory = 'HARDWARE' | 'PACKAGING' | 'CONSUMABLE' | 'SHIPPING';
 export type SlicerFileType = 'THREE_MF' | 'GCODE' | 'MANUAL';
 export type PrintJobStatus = 'QUEUED' | 'PRINTING' | 'COMPLETED' | 'FAILED' | 'CANCELLED';
+export type ProductStockTxType =
+  | 'PRINT_COMPLETED'
+  | 'PRINT_REVERT'
+  | 'MANUAL_ADJUSTMENT'
+  | 'DIRECT_SALE'
+  | 'PARTNER_DELIVERY'
+  | 'PARTNER_RETURN';
+export type PartnerType = 'CONSIGNMENT' | 'WHOLESALE' | 'ONLINE';
+export type PaymentMethod = 'CASH' | 'BANK_TRANSFER' | 'POS_CARD' | 'OTHER';
 
 export interface UserSettingsDTO {
   currency: CurrencyCode;
@@ -122,6 +131,10 @@ export interface ProjectBomItemDTO {
 export interface ProjectDTO {
   id: string;
   printerId: string | null;
+  qrToken: string;
+  sku: string | null;
+  warehouseStockQty: number;
+  minStockQty: number;
   name: string;
   description: string | null;
   sourceFileName: string | null;
@@ -174,10 +187,128 @@ export interface PrintJobDTO {
   realizedCogs: number;
   salePrice: number | null;
   stockDeducted: boolean;
+  productStockAdded: number;
   revertedAt: string | null;
   notes: string | null;
+  startedAt?: string | null;
+  completedAt?: string | null;
   createdAt: string;
   spoolUsages: PrintJobSpoolUsageDTO[];
+}
+
+export interface ProductStockTransactionDTO {
+  id: string;
+  projectId: string;
+  printJobId: string | null;
+  partnerId: string | null;
+  type: ProductStockTxType;
+  deltaQty: number;
+  balanceAfterQty: number;
+  unitPrice: number | null;
+  note: string | null;
+  createdAt: string;
+}
+
+export interface PartnerSummaryDTO {
+  currentStockQty: number;
+  deliveredTotalQty: number;
+  soldTotalQty: number;
+  returnedTotalQty: number;
+  consignmentStockValue: number;
+  totalReceivable: number;
+  totalCollected: number;
+  pendingReceivable: number;
+  estimatedProfit: number;
+}
+
+export interface SalesPartnerDTO {
+  id: string;
+  name: string;
+  type: PartnerType;
+  contactName: string | null;
+  phone: string | null;
+  location: string | null;
+  defaultCommissionPct: number;
+  notes: string | null;
+  isActive: boolean;
+  createdAt: string;
+  summary: PartnerSummaryDTO;
+}
+
+export interface PartnerProductStockDTO {
+  id: string;
+  partnerId: string;
+  projectId: string;
+  projectName: string;
+  quantity: number;
+  deliveredTotalQty: number;
+  soldTotalQty: number;
+  returnedTotalQty: number;
+  lastAgreedUnitPrice: number;
+  lastUnitCogs: number;
+  updatedAt: string;
+}
+
+export interface PartnerDeliveryItemDTO {
+  id: string;
+  projectId: string | null;
+  projectNameSnapshot: string;
+  quantity: number;
+  shelfPrice: number | null;
+  commissionPct: number;
+  agreedUnitPrice: number;
+  unitCogsSnapshot: number;
+}
+
+export interface PartnerDeliveryDTO {
+  id: string;
+  partnerId: string;
+  deliveryDate: string;
+  billingMode: PartnerType;
+  totalAgreedAmount: number;
+  notes: string | null;
+  createdAt: string;
+  items: PartnerDeliveryItemDTO[];
+}
+
+export interface PartnerSaleDTO {
+  id: string;
+  partnerId: string;
+  projectId: string | null;
+  projectNameSnapshot: string;
+  quantity: number;
+  agreedUnitPrice: number;
+  unitCogsSnapshot: number;
+  totalReceivable: number;
+  estimatedProfit: number;
+  soldAt: string;
+  note: string | null;
+  createdAt: string;
+}
+
+export interface PartnerPaymentDTO {
+  id: string;
+  partnerId: string;
+  amount: number;
+  method: PaymentMethod;
+  paidAt: string;
+  note: string | null;
+  createdAt: string;
+}
+
+export interface PartnerDetailDTO {
+  partner: SalesPartnerDTO;
+  stocks: PartnerProductStockDTO[];
+  deliveries: PartnerDeliveryDTO[];
+  sales: PartnerSaleDTO[];
+  payments: PartnerPaymentDTO[];
+}
+
+export interface PartQrPayloadDTO {
+  project: ProjectDTO;
+  activeJobs: PrintJobDTO[];
+  partnerStockQty: number;
+  recentTransactions: ProductStockTransactionDTO[];
 }
 
 export type AdjustSpoolInput =
@@ -243,6 +374,9 @@ export interface CreateSupplyInput {
 
 export interface CreateProjectInput {
   printerId?: string | null;
+  sku?: string | null;
+  warehouseStockQty?: number;
+  minStockQty?: number;
   name: string;
   description?: string | null;
   sourceFileName?: string | null;
@@ -290,6 +424,63 @@ export interface CreatePrintJobInput {
   }>;
 }
 
+export interface TransitionPrintJobInput {
+  nextStatus: 'PRINTING' | 'COMPLETED' | 'FAILED' | 'CANCELLED';
+  failureCompletionPct?: number | null;
+  note?: string;
+}
+
+export interface AdjustProductStockInput {
+  type: 'MANUAL_ADJUSTMENT' | 'DIRECT_SALE';
+  deltaQty: number;
+  unitPrice?: number | null;
+  note?: string;
+}
+
+export interface CreatePartnerInput {
+  name: string;
+  type: PartnerType;
+  contactName?: string | null;
+  phone?: string | null;
+  location?: string | null;
+  defaultCommissionPct: number;
+  notes?: string | null;
+}
+
+export interface CreatePartnerDeliveryInput {
+  deliveryDate?: string;
+  billingMode?: PartnerType;
+  items: Array<{
+    projectId: string;
+    quantity: number;
+    shelfPrice?: number | null;
+    commissionPct: number;
+    agreedUnitPrice: number;
+  }>;
+  notes?: string | null;
+}
+
+export interface RecordPartnerSaleInput {
+  projectId: string;
+  quantity: number;
+  agreedUnitPrice: number;
+  soldAt?: string;
+  note?: string | null;
+}
+
+export interface ReturnPartnerStockInput {
+  projectId: string;
+  quantity: number;
+  note?: string | null;
+}
+
+export interface RecordPartnerPaymentInput {
+  amount: number;
+  method: PaymentMethod;
+  paidAt?: string;
+  note?: string | null;
+}
+
 export interface WorkspaceSnapshot {
   settings: UserSettingsDTO;
   printers: PrinterDTO[];
@@ -298,6 +489,12 @@ export interface WorkspaceSnapshot {
   supplies: SupplyItemDTO[];
   projects: ProjectDTO[];
   jobs: PrintJobDTO[];
+  productStockTxs: ProductStockTransactionDTO[];
+  partners: Array<Omit<SalesPartnerDTO, 'summary'>>;
+  partnerStocks: PartnerProductStockDTO[];
+  partnerDeliveries: PartnerDeliveryDTO[];
+  partnerSales: PartnerSaleDTO[];
+  partnerPayments: PartnerPaymentDTO[];
 }
 
 export interface WorkspaceRepository {
@@ -338,11 +535,43 @@ export interface WorkspaceRepository {
 
   listProjects(): Promise<ProjectDTO[]>;
   getProject(id: string): Promise<ProjectDTO>;
+  getProjectByQr(qrToken: string): Promise<PartQrPayloadDTO>;
   createProject(input: CreateProjectInput): Promise<ProjectDTO>;
   updateProject(id: string, patch: Partial<CreateProjectInput>): Promise<ProjectDTO>;
   deleteProject(id: string): Promise<void>;
+  listProjectStockTxs(projectId: string): Promise<ProductStockTransactionDTO[]>;
+  adjustProjectStock(
+    projectId: string,
+    input: AdjustProductStockInput,
+  ): Promise<{ project: ProjectDTO; transaction: ProductStockTransactionDTO }>;
 
   listJobs(): Promise<PrintJobDTO[]>;
   createJob(input: CreatePrintJobInput): Promise<PrintJobDTO>;
+  transitionJob(jobId: string, input: TransitionPrintJobInput): Promise<PrintJobDTO>;
   revertJob(jobId: string): Promise<PrintJobDTO>;
+
+  listPartners(): Promise<SalesPartnerDTO[]>;
+  getPartnerDetail(id: string): Promise<PartnerDetailDTO>;
+  createPartner(input: CreatePartnerInput): Promise<SalesPartnerDTO>;
+  updatePartner(
+    id: string,
+    patch: Partial<CreatePartnerInput> & { isActive?: boolean },
+  ): Promise<SalesPartnerDTO>;
+  deletePartner(id: string): Promise<void>;
+  deliverToPartner(
+    partnerId: string,
+    input: CreatePartnerDeliveryInput,
+  ): Promise<PartnerDetailDTO>;
+  recordPartnerSale(
+    partnerId: string,
+    input: RecordPartnerSaleInput,
+  ): Promise<PartnerDetailDTO>;
+  returnFromPartner(
+    partnerId: string,
+    input: ReturnPartnerStockInput,
+  ): Promise<PartnerDetailDTO>;
+  recordPartnerPayment(
+    partnerId: string,
+    input: RecordPartnerPaymentInput,
+  ): Promise<PartnerDetailDTO>;
 }

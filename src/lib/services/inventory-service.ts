@@ -43,10 +43,12 @@ export interface ServiceTransaction {
 export interface ServiceJob {
   id: string;
   userId: string;
+  projectId?: string | null;
   title: string;
   status: string;
   totalDeductedGrams: number;
   stockDeducted: boolean;
+  productStockAdded?: number;
   revertedAt: Date | null;
 }
 
@@ -94,6 +96,9 @@ export interface InventoryDbClient {
     realizedCogs: number;
     salePrice?: number | null;
     stockDeducted: boolean;
+    productStockAdded?: number;
+    startedAt?: Date | null;
+    completedAt?: Date | null;
     notes?: string | null;
     usages: Array<{
       spoolId: string | null;
@@ -106,6 +111,14 @@ export interface InventoryDbClient {
   findPrintJobById(jobId: string): Promise<ServiceJob | null>;
   findDeductionTransactionsForJob(jobId: string): Promise<ServiceTransaction[]>;
   markPrintJobReverted(jobId: string, revertedAt: Date): Promise<ServiceJob>;
+  adjustProjectStockForJob?: (data: {
+    userId: string;
+    projectId: string;
+    printJobId: string;
+    deltaQty: number;
+    type: 'PRINT_COMPLETED' | 'PRINT_REVERT';
+    note: string;
+  }) => Promise<number>;
 }
 
 function nextStatus(
@@ -273,6 +286,10 @@ export async function createPrintJobWithDeduction(
     });
   }
 
+  const now = new Date();
+  const productStockAdded =
+    input.status === 'COMPLETED' && input.projectId ? input.quantity : 0;
+
   const job = await db.createPrintJob({
     userId,
     projectId: input.projectId ?? null,
@@ -286,9 +303,23 @@ export async function createPrintJobWithDeduction(
     realizedCogs: input.realizedCogs,
     salePrice: input.salePrice ?? null,
     stockDeducted: totalDeductedGrams > 0,
+    productStockAdded,
+    startedAt: input.status === 'PRINTING' || shouldDeduct ? now : null,
+    completedAt: shouldDeduct ? now : null,
     notes: input.notes ?? null,
     usages,
   });
+
+  if (productStockAdded > 0 && input.projectId && db.adjustProjectStockForJob) {
+    await db.adjustProjectStockForJob({
+      userId,
+      projectId: input.projectId,
+      printJobId: job.id,
+      deltaQty: productStockAdded,
+      type: 'PRINT_COMPLETED',
+      note: `Üretim tamamlandı: ${input.title}`,
+    });
+  }
 
   for (const tx of pendingTxs) {
     await db.createSpoolTransaction({
@@ -343,6 +374,22 @@ export async function revertPrintJobDeduction(
       deltaGrams: restoreAmount,
       balanceAfterGrams: after,
       note: `İade: ${job.title}`,
+    });
+  }
+
+  if (
+    job.projectId &&
+    job.productStockAdded &&
+    job.productStockAdded > 0 &&
+    db.adjustProjectStockForJob
+  ) {
+    await db.adjustProjectStockForJob({
+      userId,
+      projectId: job.projectId,
+      printJobId: jobId,
+      deltaQty: -job.productStockAdded,
+      type: 'PRINT_REVERT',
+      note: `Baskı geri alındı: ${job.title}`,
     });
   }
 

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Box, Calculator, Copy, Play, Plus, Trash2 } from 'lucide-react';
+import { Box, Calculator, Copy, Play, Plus, QrCode, Smartphone, Trash2 } from 'lucide-react';
 import { useWorkspace } from '@/hooks/use-workspace';
 import { formatCurrency, formatDuration, formatGrams } from '@/lib/format';
 import type {
@@ -13,6 +13,7 @@ import type {
   UserSettingsDTO,
 } from '@/lib/repository/types';
 import { StartPrintJobDialog } from '@/components/jobs/start-print-job-dialog';
+import { PartQrLabelDialog } from '@/components/projects/part-qr-label-dialog';
 import { useToast } from '@/components/ui/toast-provider';
 import { Badge, Button, Card, EmptyState } from '@/components/ui/primitives';
 
@@ -25,6 +26,7 @@ export default function ProjectsPage() {
   const [settings, setSettings] = useState<UserSettingsDTO | null>(null);
   const [loading, setLoading] = useState(true);
   const [printTarget, setPrintTarget] = useState<ProjectDTO | null>(null);
+  const [qrProjects, setQrProjects] = useState<ProjectDTO[]>([]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -104,17 +106,29 @@ export default function ProjectsPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-zinc-50">Projeler</h1>
+          <h1 className="text-2xl font-bold tracking-tight text-zinc-50">
+            Projeler & Mamul Ürün Stoğu
+          </h1>
           <p className="mt-1 text-sm text-zinc-400">
-            Kaydedilmiş maliyet reçeteleri, BOM listeleri ve tekrarlanan baskı şablonları.
+            Maliyet reçeteleri, atölyedeki hazır parça stokları ve üretim akışı QR etiketleri.
           </p>
         </div>
-        <Link href="/calculator">
-          <Button>
-            <Plus className="h-4 w-4" />
-            Yeni Proje Hesapla
+        <div className="flex flex-wrap gap-2">
+          <Button
+            variant="secondary"
+            disabled={projects.length === 0}
+            onClick={() => setQrProjects(projects)}
+          >
+            <QrCode className="h-4 w-4" />
+            Toplu Parça QR ({projects.length})
           </Button>
-        </Link>
+          <Link href="/calculator">
+            <Button>
+              <Plus className="h-4 w-4" />
+              Yeni Proje Hesapla
+            </Button>
+          </Link>
+        </div>
       </div>
 
       {loading ? (
@@ -160,6 +174,12 @@ export default function ProjectsPage() {
                     </div>
                   </div>
                 )}
+                <Badge
+                  tone={project.warehouseStockQty <= project.minStockQty ? 'amber' : 'emerald'}
+                  className="absolute left-2.5 top-2.5 text-[10px]"
+                >
+                  Stok: {project.warehouseStockQty} adet
+                </Badge>
                 <Badge tone="default" className="absolute right-2.5 top-2.5 text-[10px]">
                   {project.sourceFileType === 'THREE_MF'
                     ? '.3mf'
@@ -203,6 +223,19 @@ export default function ProjectsPage() {
                       Net Kâr: {formatCurrency(project.estimatedNetProfit, cur)}
                     </Badge>
                     <div className="flex gap-1">
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        onClick={() => setQrProjects([project])}
+                        title="Parça QR Etiketi"
+                      >
+                        <QrCode className="h-4 w-4 text-amber-400" />
+                      </Button>
+                      <Link href={`/p/${project.qrToken}`}>
+                        <Button size="icon" variant="ghost" title="Parça QR Akışını Aç">
+                          <Smartphone className="h-4 w-4 text-cyan-400" />
+                        </Button>
+                      </Link>
                       <Button
                         size="icon"
                         variant="ghost"
@@ -267,6 +300,12 @@ export default function ProjectsPage() {
           }}
         />
       ) : null}
+
+      <PartQrLabelDialog
+        projects={qrProjects}
+        open={qrProjects.length > 0}
+        onClose={() => setQrProjects([])}
+      />
     </div>
   );
 }

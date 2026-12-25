@@ -30,6 +30,12 @@ model User {
   supplyItems       SupplyItem[]
   projects          Project[]
   printJobs         PrintJob[]
+  productStockTxs   ProductStockTransaction[]
+  salesPartners     SalesPartner[]
+  partnerStocks     PartnerProductStock[]
+  partnerDeliveries PartnerDelivery[]
+  partnerSales      PartnerSale[]
+  partnerPayments   PartnerPayment[]
 }
 
 model Account {
@@ -133,6 +139,28 @@ enum PrintJobStatus {
   COMPLETED
   FAILED
   CANCELLED
+}
+
+enum ProductStockTxType {
+  PRINT_COMPLETED
+  PRINT_REVERT
+  MANUAL_ADJUSTMENT
+  DIRECT_SALE
+  PARTNER_DELIVERY
+  PARTNER_RETURN
+}
+
+enum PartnerType {
+  CONSIGNMENT
+  WHOLESALE
+  ONLINE
+}
+
+enum PaymentMethod {
+  CASH
+  BANK_TRANSFER
+  POS_CARD
+  OTHER
 }
 
 // ==========================================
@@ -298,6 +326,10 @@ model Project {
   id                    String         @id @default(cuid())
   userId                String
   printerId             String?
+  qrToken               String         @unique @default(cuid())
+  sku                   String?
+  warehouseStockQty     Int            @default(0)
+  minStockQty           Int            @default(3)
   name                  String
   description           String?        @db.Text
   sourceFileName        String?
@@ -332,9 +364,13 @@ model Project {
 
   user      User              @relation(fields: [userId], references: [id], onDelete: Cascade)
   printer   Printer?          @relation(fields: [printerId], references: [id], onDelete: SetNull)
-  filaments ProjectFilament[]
-  bomItems  ProjectBomItem[]
-  printJobs PrintJob[]
+  filaments         ProjectFilament[]
+  bomItems          ProjectBomItem[]
+  printJobs         PrintJob[]
+  productStockTxs   ProductStockTransaction[]
+  partnerStocks     PartnerProductStock[]
+  deliveryItems     PartnerDeliveryItem[]
+  partnerSales      PartnerSale[]
 
   @@index([userId, updatedAt])
 }
@@ -390,6 +426,7 @@ model PrintJob {
   realizedCogs           Decimal        @db.Decimal(10, 2)
   salePrice              Decimal?       @db.Decimal(10, 2)
   stockDeducted          Boolean        @default(false)
+  productStockAdded      Int            @default(0)
   revertedAt             DateTime?
   notes                  String?        @db.Text
   startedAt              DateTime?
@@ -400,8 +437,9 @@ model PrintJob {
   user         User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
   project      Project?             @relation(fields: [projectId], references: [id], onDelete: SetNull)
   printer      Printer?             @relation(fields: [printerId], references: [id], onDelete: SetNull)
-  spoolUsages  PrintJobSpoolUsage[]
-  transactions SpoolTransaction[]
+  spoolUsages     PrintJobSpoolUsage[]
+  transactions    SpoolTransaction[]
+  productStockTxs ProductStockTransaction[]
 
   @@index([userId, createdAt])
   @@index([projectId])
@@ -421,4 +459,157 @@ model PrintJobSpoolUsage {
 
   @@index([printJobId])
   @@index([spoolId])
+}
+
+// ==========================================
+// MAMUL ÜRÜN STOK DEFTERİ
+// ==========================================
+
+model ProductStockTransaction {
+  id              String             @id @default(cuid())
+  userId          String
+  projectId       String
+  printJobId      String?
+  partnerId       String?
+  type            ProductStockTxType
+  deltaQty        Int
+  balanceAfterQty Int
+  unitPrice       Decimal?           @db.Decimal(10, 2)
+  note            String?
+  createdAt       DateTime           @default(now())
+
+  user     User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  project  Project       @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  printJob PrintJob?     @relation(fields: [printJobId], references: [id], onDelete: SetNull)
+  partner  SalesPartner? @relation(fields: [partnerId], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt])
+  @@index([projectId, createdAt])
+  @@index([partnerId])
+}
+
+// ==========================================
+// SATIŞ NOKTALARI / BAYİLER & KONSİNYE
+// ==========================================
+
+model SalesPartner {
+  id                   String      @id @default(cuid())
+  userId               String
+  name                 String
+  type                 PartnerType @default(CONSIGNMENT)
+  contactName          String?
+  phone                String?
+  location             String?
+  defaultCommissionPct Decimal     @default(0) @db.Decimal(5, 2)
+  notes                String?     @db.Text
+  isActive             Boolean     @default(true)
+  createdAt            DateTime    @default(now())
+  updatedAt            DateTime    @updatedAt
+
+  user            User                      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  stocks          PartnerProductStock[]
+  deliveries      PartnerDelivery[]
+  sales           PartnerSale[]
+  payments        PartnerPayment[]
+  productStockTxs ProductStockTransaction[]
+
+  @@index([userId, isActive])
+}
+
+model PartnerProductStock {
+  id                  String   @id @default(cuid())
+  userId              String
+  partnerId           String
+  projectId           String
+  quantity            Int      @default(0)
+  deliveredTotalQty   Int      @default(0)
+  soldTotalQty        Int      @default(0)
+  returnedTotalQty    Int      @default(0)
+  lastAgreedUnitPrice Decimal  @db.Decimal(10, 2)
+  lastUnitCogs        Decimal  @db.Decimal(10, 2)
+  updatedAt           DateTime @updatedAt
+
+  user    User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  partner SalesPartner @relation(fields: [partnerId], references: [id], onDelete: Cascade)
+  project Project      @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@unique([partnerId, projectId])
+  @@index([userId])
+  @@index([projectId])
+}
+
+model PartnerDelivery {
+  id                String      @id @default(cuid())
+  userId            String
+  partnerId         String
+  deliveryDate      DateTime    @default(now())
+  billingMode       PartnerType @default(CONSIGNMENT)
+  totalAgreedAmount Decimal     @db.Decimal(10, 2)
+  notes             String?     @db.Text
+  createdAt         DateTime    @default(now())
+
+  user    User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  partner SalesPartner          @relation(fields: [partnerId], references: [id], onDelete: Cascade)
+  items   PartnerDeliveryItem[]
+
+  @@index([userId, deliveryDate])
+  @@index([partnerId, deliveryDate])
+}
+
+model PartnerDeliveryItem {
+  id                  String   @id @default(cuid())
+  deliveryId          String
+  projectId           String?
+  projectNameSnapshot String
+  quantity            Int
+  shelfPrice          Decimal? @db.Decimal(10, 2)
+  commissionPct       Decimal  @default(0) @db.Decimal(5, 2)
+  agreedUnitPrice     Decimal  @db.Decimal(10, 2)
+  unitCogsSnapshot    Decimal  @db.Decimal(10, 2)
+
+  delivery PartnerDelivery @relation(fields: [deliveryId], references: [id], onDelete: Cascade)
+  project  Project?        @relation(fields: [projectId], references: [id], onDelete: SetNull)
+
+  @@index([deliveryId])
+  @@index([projectId])
+}
+
+model PartnerSale {
+  id                  String   @id @default(cuid())
+  userId              String
+  partnerId           String
+  projectId           String?
+  projectNameSnapshot String
+  quantity            Int
+  agreedUnitPrice     Decimal  @db.Decimal(10, 2)
+  unitCogsSnapshot    Decimal  @db.Decimal(10, 2)
+  totalReceivable     Decimal  @db.Decimal(10, 2)
+  estimatedProfit     Decimal  @db.Decimal(10, 2)
+  soldAt              DateTime @default(now())
+  note                String?
+  createdAt           DateTime @default(now())
+
+  user    User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  partner SalesPartner @relation(fields: [partnerId], references: [id], onDelete: Cascade)
+  project Project?     @relation(fields: [projectId], references: [id], onDelete: SetNull)
+
+  @@index([userId, soldAt])
+  @@index([partnerId, soldAt])
+}
+
+model PartnerPayment {
+  id        String        @id @default(cuid())
+  userId    String
+  partnerId String
+  amount    Decimal       @db.Decimal(10, 2)
+  method    PaymentMethod @default(BANK_TRANSFER)
+  paidAt    DateTime      @default(now())
+  note      String?
+  createdAt DateTime      @default(now())
+
+  user    User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  partner SalesPartner @relation(fields: [partnerId], references: [id], onDelete: Cascade)
+
+  @@index([userId, paidAt])
+  @@index([partnerId, paidAt])
 }

@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { AlertTriangle, CheckCircle2 } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Clock, Play } from 'lucide-react';
 import type { CreatePrintJobInput, PrintJobStatus } from '@/lib/repository/types';
 import { formatGrams } from '@/lib/format';
 import { Button, Input, Label, Modal, Textarea } from '@/components/ui/primitives';
@@ -92,7 +92,7 @@ export function StartPrintJobDialog({
           />
         </div>
 
-        <div className="grid grid-cols-2 gap-3">
+        <div className="space-y-3">
           <div className="space-y-1">
             <Label htmlFor="jb-qty">Adet</Label>
             <Input
@@ -111,6 +111,22 @@ export function StartPrintJobDialog({
             <div className="grid grid-cols-2 gap-2">
               <Button
                 size="sm"
+                variant={status === 'PRINTING' ? 'primary' : 'secondary'}
+                onClick={() => setStatus('PRINTING')}
+              >
+                <Play className="h-3.5 w-3.5" />
+                Baskıda Başlat
+              </Button>
+              <Button
+                size="sm"
+                variant={status === 'QUEUED' ? 'primary' : 'secondary'}
+                onClick={() => setStatus('QUEUED')}
+              >
+                <Clock className="h-3.5 w-3.5" />
+                Sıraya Al
+              </Button>
+              <Button
+                size="sm"
                 variant={status === 'COMPLETED' ? 'success' : 'secondary'}
                 onClick={() => setStatus('COMPLETED')}
               >
@@ -126,6 +142,12 @@ export function StartPrintJobDialog({
                 Başarısız
               </Button>
             </div>
+            {status === 'PRINTING' || status === 'QUEUED' ? (
+              <p className="pt-1 text-[11px] text-cyan-300">
+                Baskı bitiminde Parça QR kodunu okutarak tek tıkla tamamlayabilir veya hata
+                bildirebilirsiniz (şimdi stok düşülmez).
+              </p>
+            ) : null}
           </div>
         </div>
 
@@ -174,7 +196,11 @@ export function StartPrintJobDialog({
             Vazgeç
           </Button>
           <Button type="submit" disabled={busy}>
-            {busy ? 'Kaydediliyor...' : 'Onayla ve Stoktan Düş'}
+            {busy
+              ? 'Kaydediliyor...'
+              : status === 'PRINTING' || status === 'QUEUED'
+                ? 'İş Emrini Aç'
+                : 'Onayla ve Stoktan Düş'}
           </Button>
         </div>
       </form>

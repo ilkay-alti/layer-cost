@@ -23,6 +23,16 @@ export const PRINT_JOB_STATUSES = [
   'FAILED',
   'CANCELLED',
 ] as const;
+export const PRODUCT_STOCK_TX_TYPES = [
+  'PRINT_COMPLETED',
+  'PRINT_REVERT',
+  'MANUAL_ADJUSTMENT',
+  'DIRECT_SALE',
+  'PARTNER_DELIVERY',
+  'PARTNER_RETURN',
+] as const;
+export const PARTNER_TYPES = ['CONSIGNMENT', 'WHOLESALE', 'ONLINE'] as const;
+export const PAYMENT_METHODS = ['CASH', 'BANK_TRANSFER', 'POS_CARD', 'OTHER'] as const;
 
 export const hexColorSchema = z
   .string()
@@ -214,6 +224,9 @@ export const projectBomItemSchema = z.object({
 
 export const createProjectSchema = z.object({
   printerId: z.string().min(1).nullable().optional(),
+  sku: z.string().trim().max(40).nullable().optional(),
+  warehouseStockQty: z.number().int().min(0).max(100_000).optional(),
+  minStockQty: z.number().int().min(0).max(10_000).optional(),
   name: z.string().trim().min(2, 'Proje adı en az 2 karakter olmalıdır.').max(120),
   description: z.string().trim().max(1500).nullable().optional(),
   sourceFileName: z.string().trim().max(200).nullable().optional(),
@@ -309,3 +322,104 @@ export const qrQuickActionSchema = z.discriminatedUnion('action', [
     slotId: z.string().min(1, 'AMS slotu seçilmelidir.'),
   }),
 ]);
+
+export const transitionPrintJobSchema = z
+  .object({
+    nextStatus: z.enum(['PRINTING', 'COMPLETED', 'FAILED', 'CANCELLED']),
+    failureCompletionPct: z
+      .number()
+      .int('Tamamlanma oranı tam sayı olmalıdır.')
+      .min(1, 'Tamamlanma oranı en az %1 olmalıdır.')
+      .max(100, 'Tamamlanma oranı en fazla %100 olabilir.')
+      .nullable()
+      .optional(),
+    note: z.string().trim().max(500).optional(),
+  })
+  .superRefine((data, ctx) => {
+    if (
+      data.nextStatus === 'FAILED' &&
+      (data.failureCompletionPct === null || data.failureCompletionPct === undefined)
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Başarısız baskıda tamamlanma oranı (%1–100) zorunludur.',
+        path: ['failureCompletionPct'],
+      });
+    }
+  });
+
+export const adjustProductStockSchema = z.object({
+  type: z.enum(['MANUAL_ADJUSTMENT', 'DIRECT_SALE']).default('MANUAL_ADJUSTMENT'),
+  deltaQty: z
+    .number()
+    .int('Adet tam sayı olmalıdır.')
+    .refine((v) => v !== 0, 'Değişim miktarı 0 olamaz.'),
+  unitPrice: z.number().min(0).max(10_000_000).nullable().optional(),
+  note: z.string().trim().max(300).optional(),
+});
+
+export const createPartnerSchema = z.object({
+  name: z.string().trim().min(2, 'Satış noktası adı en az 2 karakter olmalıdır.').max(120),
+  type: z.enum(PARTNER_TYPES).default('CONSIGNMENT'),
+  contactName: z.string().trim().max(80).nullable().optional(),
+  phone: z.string().trim().max(40).nullable().optional(),
+  location: z.string().trim().max(160).nullable().optional(),
+  defaultCommissionPct: z
+    .number()
+    .min(0, 'Komisyon %0 altında olamaz.')
+    .max(90, 'Komisyon en fazla %90 olabilir.')
+    .default(0),
+  notes: z.string().trim().max(1000).nullable().optional(),
+});
+
+export const updatePartnerSchema = createPartnerSchema.partial().extend({
+  isActive: z.boolean().optional(),
+});
+
+export const partnerDeliveryItemSchema = z.object({
+  projectId: z.string().min(1, 'Parça seçilmelidir.'),
+  quantity: z
+    .number()
+    .int('Adet tam sayı olmalıdır.')
+    .min(1, 'Adet en az 1 olmalıdır.')
+    .max(10_000),
+  shelfPrice: z.number().min(0).max(10_000_000).nullable().optional(),
+  commissionPct: z.number().min(0).max(90).default(0),
+  agreedUnitPrice: z.number().min(0, 'Anlaşmalı birim fiyat negatif olamaz.').max(10_000_000),
+});
+
+export const createPartnerDeliverySchema = z.object({
+  deliveryDate: z.string().datetime().optional(),
+  billingMode: z.enum(PARTNER_TYPES).optional(),
+  items: z.array(partnerDeliveryItemSchema).min(1, 'En az 1 parça eklemelisiniz.').max(50),
+  notes: z.string().trim().max(1000).nullable().optional(),
+});
+
+export const recordPartnerSaleSchema = z.object({
+  projectId: z.string().min(1, 'Parça seçilmelidir.'),
+  quantity: z
+    .number()
+    .int('Satış adedi tam sayı olmalıdır.')
+    .min(1, 'Adet en az 1 olmalıdır.')
+    .max(10_000),
+  agreedUnitPrice: z.number().min(0, 'Birim fiyat negatif olamaz.').max(10_000_000),
+  soldAt: z.string().datetime().optional(),
+  note: z.string().trim().max(500).nullable().optional(),
+});
+
+export const returnPartnerStockSchema = z.object({
+  projectId: z.string().min(1, 'Parça seçilmelidir.'),
+  quantity: z
+    .number()
+    .int('İade adedi tam sayı olmalıdır.')
+    .min(1, 'Adet en az 1 olmalıdır.')
+    .max(10_000),
+  note: z.string().trim().max(500).nullable().optional(),
+});
+
+export const recordPartnerPaymentSchema = z.object({
+  amount: z.number().positive('Ödeme tutarı 0’dan büyük olmalıdır.').max(100_000_000),
+  method: z.enum(PAYMENT_METHODS).default('BANK_TRANSFER'),
+  paidAt: z.string().datetime().optional(),
+  note: z.string().trim().max(500).nullable().optional(),
+});

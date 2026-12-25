@@ -135,4 +135,89 @@ describe('DemoLocalRepository (İzole Demo Modu ve Muhasebe Kuralları)', () => 
       expect(thumbnailDataUrlSchema.safeParse(proj.thumbnailDataUrl).success).toBe(true);
     }
   });
+
+  it('parça QR ile aktif baskıyı tamamlar, mamul stoğu artırır, geri alınca her ikisini de geri yükler', async () => {
+    const repo = createDemoRepository();
+    const beforeQr = await repo.getProjectByQr('LC-PART-ORG-01');
+    expect(beforeQr.activeJobs).toHaveLength(1);
+    const activeJob = beforeQr.activeJobs[0]!;
+    expect(activeJob.status).toBe('PRINTING');
+
+    const initialWarehouse = beforeQr.project.warehouseStockQty;
+    const charcoalBefore = (await repo.getSpoolDetail('spool-pla-charcoal')).spool
+      .remainingGrams;
+
+    // Baskıyı QR üzerinden tamamla -> +2 adet mamul stok, -194g kömür filament
+    const completed = await repo.transitionJob(activeJob.id, { nextStatus: 'COMPLETED' });
+    expect(completed.status).toBe('COMPLETED');
+    expect(completed.productStockAdded).toBe(2);
+
+    const afterComplete = await repo.getProjectByQr('LC-PART-ORG-01');
+    expect(afterComplete.project.warehouseStockQty).toBe(initialWarehouse + 2);
+    expect(afterComplete.activeJobs).toHaveLength(0);
+    expect((await repo.getSpoolDetail('spool-pla-charcoal')).spool.remainingGrams).toBe(
+      charcoalBefore - 194,
+    );
+
+    // Geri al (revert) -> hem filament hem mamul stok eski haline döner
+    await repo.revertJob(completed.id);
+    const afterRevert = await repo.getProject('proj-organizer');
+    expect(afterRevert.warehouseStockQty).toBe(initialWarehouse);
+    expect((await repo.getSpoolDetail('spool-pla-charcoal')).spool.remainingGrams).toBe(
+      charcoalBefore,
+    );
+  });
+
+  it('satış noktasına konsinye teslimat, satış bildirimi, iade ve ödeme tahsilatı akışını yönetir', async () => {
+    const repo = createDemoRepository();
+    const partner = await repo.createPartner({
+      name: 'Test Tasarım Dükkanı',
+      type: 'CONSIGNMENT',
+      defaultCommissionPct: 20,
+    });
+
+    const orgBefore = (await repo.getProject('proj-organizer')).warehouseStockQty;
+    await repo.deliverToPartner(partner.id, {
+      billingMode: 'CONSIGNMENT',
+      items: [
+        {
+          projectId: 'proj-organizer',
+          quantity: 4,
+          shelfPrice: 750,
+          commissionPct: 20,
+          agreedUnitPrice: 600,
+        },
+      ],
+    });
+
+    expect((await repo.getProject('proj-organizer')).warehouseStockQty).toBe(orgBefore - 4);
+    let detail = await repo.getPartnerDetail(partner.id);
+    expect(detail.partner.summary.currentStockQty).toBe(4);
+    expect(detail.partner.summary.pendingReceivable).toBe(0);
+
+    // 2 adet satıldı -> 1200 TL alacak
+    detail = await repo.recordPartnerSale(partner.id, {
+      projectId: 'proj-organizer',
+      quantity: 2,
+      agreedUnitPrice: 600,
+    });
+    expect(detail.partner.summary.currentStockQty).toBe(2);
+    expect(detail.partner.summary.pendingReceivable).toBe(1200);
+
+    // 1 adet iade -> atölye +1, bayi 1
+    detail = await repo.returnFromPartner(partner.id, {
+      projectId: 'proj-organizer',
+      quantity: 1,
+    });
+    expect(detail.partner.summary.currentStockQty).toBe(1);
+    expect((await repo.getProject('proj-organizer')).warehouseStockQty).toBe(orgBefore - 3);
+
+    // 700 TL tahsilat -> kalan 500 TL
+    detail = await repo.recordPartnerPayment(partner.id, {
+      amount: 700,
+      method: 'CASH',
+    });
+    expect(detail.partner.summary.totalCollected).toBe(700);
+    expect(detail.partner.summary.pendingReceivable).toBe(500);
+  });
 });

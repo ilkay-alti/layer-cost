@@ -1,5 +1,11 @@
 import type { CurrencyCode } from '@/lib/format';
-import type { PrintJobDTO, SpoolDTO } from '@/lib/repository/types';
+import type {
+  PartnerDeliveryDTO,
+  PartnerType,
+  PrintJobDTO,
+  SalesPartnerDTO,
+  SpoolDTO,
+} from '@/lib/repository/types';
 
 const FORMULA_PREFIX = /^[=+\-@\t\r]/;
 
@@ -116,6 +122,87 @@ export function buildJobsCsv(jobs: PrintJobDTO[], currency: CurrencyCode): strin
     j.createdAt,
     j.notes ?? '',
   ]);
+
+  return buildCsvDocument(headers, rows);
+}
+
+const PARTNER_TYPE_TR: Record<PartnerType, string> = {
+  CONSIGNMENT: 'Konsinye (Satış Sonrası)',
+  WHOLESALE: 'Peşin / Toptan',
+  ONLINE: 'Pazaryeri / Online',
+};
+
+export function buildPartnersCsv(partners: SalesPartnerDTO[], currency: CurrencyCode): string {
+  const headers = [
+    'Satış Noktası',
+    'Ödeme Modeli',
+    'Bayideki Stok',
+    'Toplam Teslim',
+    'Toplam Satılan',
+    `Konsinye Stok Değeri (${currency})`,
+    `Toplam Hakediş (${currency})`,
+    `Tahsil Edilen (${currency})`,
+    `Bekleyen Alacak (${currency})`,
+    `Tahmini Net Kâr (${currency})`,
+    'Yetkili',
+    'Telefon',
+    'Konum',
+  ];
+
+  const rows = partners.map((p) => [
+    p.name,
+    PARTNER_TYPE_TR[p.type],
+    p.summary.currentStockQty,
+    p.summary.deliveredTotalQty,
+    p.summary.soldTotalQty,
+    p.summary.consignmentStockValue,
+    p.summary.totalReceivable,
+    p.summary.totalCollected,
+    p.summary.pendingReceivable,
+    p.summary.estimatedProfit,
+    p.contactName ?? '',
+    p.phone ?? '',
+    p.location ?? '',
+  ]);
+
+  return buildCsvDocument(headers, rows);
+}
+
+export function buildPartnerDeliveriesCsv(
+  partnerName: string,
+  deliveries: PartnerDeliveryDTO[],
+  currency: CurrencyCode,
+): string {
+  const headers = [
+    'Satış Noktası',
+    'Teslimat Tarihi',
+    'Ödeme Modeli',
+    'Parça',
+    'Adet',
+    `Raf Fiyatı (${currency})`,
+    'Komisyon (%)',
+    `Anlaşmalı Birim Fiyat (${currency})`,
+    `Satır Toplamı (${currency})`,
+    'Notlar',
+  ];
+
+  const rows: Array<Array<string | number | null | undefined>> = [];
+  for (const del of deliveries) {
+    for (const item of del.items) {
+      rows.push([
+        partnerName,
+        del.deliveryDate,
+        PARTNER_TYPE_TR[del.billingMode],
+        item.projectNameSnapshot,
+        item.quantity,
+        item.shelfPrice ?? '',
+        item.commissionPct,
+        item.agreedUnitPrice,
+        Number((item.quantity * item.agreedUnitPrice).toFixed(2)),
+        del.notes ?? '',
+      ]);
+    }
+  }
 
   return buildCsvDocument(headers, rows);
 }

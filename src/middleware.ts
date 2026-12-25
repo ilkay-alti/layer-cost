@@ -12,8 +12,10 @@ const PROTECTED_PREFIXES = [
   '/spools',
   '/ams',
   '/supplies',
+  '/partners',
   '/settings',
   '/s/',
+  '/p/',
 ];
 
 export const DEMO_COOKIE_NAME = 'layercost_demo';
@@ -48,7 +50,9 @@ export const config = {
     '/spools/:path*',
     '/ams/:path*',
     '/supplies/:path*',
+    '/partners/:path*',
     '/settings/:path*',
     '/s/:path*',
+    '/p/:path*',
   ],
 };

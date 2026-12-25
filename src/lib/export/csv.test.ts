@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { buildJobsCsv, buildSpoolsCsv, escapeCsvCell } from './csv';
+import {
+  buildJobsCsv,
+  buildPartnerDeliveriesCsv,
+  buildPartnersCsv,
+  buildSpoolsCsv,
+  escapeCsvCell,
+} from './csv';
 import { createDemoSeed } from '@/lib/repository/demo-seed';
 
 describe('Excel uyumlu CSV dışa aktarma (UTF-8 BOM ve güvenlik)', () => {
@@ -34,5 +40,71 @@ describe('Excel uyumlu CSV dışa aktarma (UTF-8 BOM ve güvenlik)', () => {
     expect(lines[0]).toContain('Baskı Başlığı;Durum;Adet');
     expect(lines.length).toBe(seed.jobs.length + 1);
     expect(csv).toContain('Çok Renkli Masa Organizeri #14');
+  });
+
+  it('satış noktaları ve teslimatlar için UTF-8 BOM + Türkçe başlıklı CSV üretir', () => {
+    const partnersCsv = buildPartnersCsv(
+      [
+        {
+          id: 'p1',
+          name: 'Kadıköy Kafe',
+          type: 'CONSIGNMENT',
+          contactName: 'Mert',
+          phone: '0555 000 0000',
+          location: 'Kadıköy',
+          defaultCommissionPct: 20,
+          notes: null,
+          isActive: true,
+          createdAt: '2026-12-20T10:00:00.000Z',
+          summary: {
+            currentStockQty: 5,
+            deliveredTotalQty: 12,
+            soldTotalQty: 7,
+            returnedTotalQty: 0,
+            consignmentStockValue: 2800,
+            totalReceivable: 3920,
+            totalCollected: 2000,
+            pendingReceivable: 1920,
+            estimatedProfit: 1820,
+          },
+        },
+      ],
+      'TRY',
+    );
+    expect(partnersCsv.startsWith('\uFEFF')).toBe(true);
+    expect(partnersCsv).toContain('Satış Noktası;Ödeme Modeli;Bayideki Stok');
+    expect(partnersCsv).toContain('Kadıköy Kafe');
+    expect(partnersCsv).toContain('1920');
+
+    const deliveriesCsv = buildPartnerDeliveriesCsv(
+      'Kadıköy Kafe',
+      [
+        {
+          id: 'd1',
+          partnerId: 'p1',
+          deliveryDate: '2026-12-20T10:00:00.000Z',
+          billingMode: 'CONSIGNMENT',
+          totalAgreedAmount: 2800,
+          notes: '=tehlikeli',
+          createdAt: '2026-12-20T10:00:00.000Z',
+          items: [
+            {
+              id: 'di1',
+              projectId: 'proj-1',
+              projectNameSnapshot: 'Masa Organizeri',
+              quantity: 5,
+              shelfPrice: 700,
+              commissionPct: 20,
+              agreedUnitPrice: 560,
+              unitCogsSnapshot: 320,
+            },
+          ],
+        },
+      ],
+      'TRY',
+    );
+    expect(deliveriesCsv.startsWith('\uFEFF')).toBe(true);
+    expect(deliveriesCsv).toContain('"\'=tehlikeli"');
+    expect(deliveriesCsv).toContain('Masa Organizeri');
   });
 });

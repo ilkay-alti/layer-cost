@@ -1,26 +1,40 @@
 import type {
   AmsSlot,
   AmsUnit,
+  PartnerDelivery,
+  PartnerDeliveryItem,
+  PartnerPayment,
+  PartnerProductStock,
+  PartnerSale,
   Printer,
   PrintJob,
   PrintJobSpoolUsage,
+  ProductStockTransaction,
   Project,
   ProjectBomItem,
   ProjectFilament,
+  SalesPartner,
   Spool,
   SpoolTransaction,
   SupplyItem,
   UserSettings,
 } from '@prisma/client';
 import type {
+  PartnerDeliveryDTO,
+  PartnerPaymentDTO,
+  PartnerProductStockDTO,
+  PartnerSaleDTO,
   PrinterDTO,
   PrintJobDTO,
+  ProductStockTransactionDTO,
   ProjectDTO,
+  SalesPartnerDTO,
   SpoolDTO,
   SpoolTransactionDTO,
   SupplyItemDTO,
   UserSettingsDTO,
 } from '@/lib/repository/types';
+import { computePartnerSummary } from './production-partner-service';
 
 export function serializeSettings(s: UserSettings): UserSettingsDTO {
   return {
@@ -125,6 +139,10 @@ export function serializeProject(
   return {
     id: project.id,
     printerId: project.printerId,
+    qrToken: project.qrToken,
+    sku: project.sku,
+    warehouseStockQty: project.warehouseStockQty,
+    minStockQty: project.minStockQty,
     name: project.name,
     description: project.description,
     sourceFileName: project.sourceFileName,
@@ -188,8 +206,11 @@ export function serializeJob(
     realizedCogs: Number(job.realizedCogs),
     salePrice: job.salePrice ? Number(job.salePrice) : null,
     stockDeducted: job.stockDeducted,
+    productStockAdded: job.productStockAdded,
     revertedAt: job.revertedAt ? job.revertedAt.toISOString() : null,
     notes: job.notes,
+    startedAt: job.startedAt ? job.startedAt.toISOString() : null,
+    completedAt: job.completedAt ? job.completedAt.toISOString() : null,
     createdAt: job.createdAt.toISOString(),
     spoolUsages: job.spoolUsages.map((u) => ({
       id: u.id,
@@ -199,5 +220,136 @@ export function serializeJob(
       deductedGrams: u.deductedGrams,
       unitCostPerGram: Number(u.unitCostPerGram),
     })),
+  };
+}
+
+export function serializeProductStockTx(
+  tx: ProductStockTransaction,
+): ProductStockTransactionDTO {
+  return {
+    id: tx.id,
+    projectId: tx.projectId,
+    printJobId: tx.printJobId,
+    partnerId: tx.partnerId,
+    type: tx.type,
+    deltaQty: tx.deltaQty,
+    balanceAfterQty: tx.balanceAfterQty,
+    unitPrice: tx.unitPrice ? Number(tx.unitPrice) : null,
+    note: tx.note,
+    createdAt: tx.createdAt.toISOString(),
+  };
+}
+
+export function serializePartnerDelivery(
+  d: PartnerDelivery & { items: PartnerDeliveryItem[] },
+): PartnerDeliveryDTO {
+  return {
+    id: d.id,
+    partnerId: d.partnerId,
+    deliveryDate: d.deliveryDate.toISOString(),
+    billingMode: d.billingMode,
+    totalAgreedAmount: Number(d.totalAgreedAmount),
+    notes: d.notes,
+    createdAt: d.createdAt.toISOString(),
+    items: d.items.map((item) => ({
+      id: item.id,
+      projectId: item.projectId,
+      projectNameSnapshot: item.projectNameSnapshot,
+      quantity: item.quantity,
+      shelfPrice: item.shelfPrice ? Number(item.shelfPrice) : null,
+      commissionPct: Number(item.commissionPct),
+      agreedUnitPrice: Number(item.agreedUnitPrice),
+      unitCogsSnapshot: Number(item.unitCogsSnapshot),
+    })),
+  };
+}
+
+export function serializePartnerSale(s: PartnerSale): PartnerSaleDTO {
+  return {
+    id: s.id,
+    partnerId: s.partnerId,
+    projectId: s.projectId,
+    projectNameSnapshot: s.projectNameSnapshot,
+    quantity: s.quantity,
+    agreedUnitPrice: Number(s.agreedUnitPrice),
+    unitCogsSnapshot: Number(s.unitCogsSnapshot),
+    totalReceivable: Number(s.totalReceivable),
+    estimatedProfit: Number(s.estimatedProfit),
+    soldAt: s.soldAt.toISOString(),
+    note: s.note,
+    createdAt: s.createdAt.toISOString(),
+  };
+}
+
+export function serializePartnerPayment(p: PartnerPayment): PartnerPaymentDTO {
+  return {
+    id: p.id,
+    partnerId: p.partnerId,
+    amount: Number(p.amount),
+    method: p.method,
+    paidAt: p.paidAt.toISOString(),
+    note: p.note,
+    createdAt: p.createdAt.toISOString(),
+  };
+}
+
+export function serializePartnerStock(
+  s: PartnerProductStock & { project?: { name: string } | null },
+): PartnerProductStockDTO {
+  return {
+    id: s.id,
+    partnerId: s.partnerId,
+    projectId: s.projectId,
+    projectName: s.project?.name ?? 'Parça',
+    quantity: s.quantity,
+    deliveredTotalQty: s.deliveredTotalQty,
+    soldTotalQty: s.soldTotalQty,
+    returnedTotalQty: s.returnedTotalQty,
+    lastAgreedUnitPrice: Number(s.lastAgreedUnitPrice),
+    lastUnitCogs: Number(s.lastUnitCogs),
+    updatedAt: s.updatedAt.toISOString(),
+  };
+}
+
+export function serializePartnerWithSummary(
+  partner: SalesPartner & {
+    deliveries: PartnerDelivery[];
+    sales: PartnerSale[];
+    payments: PartnerPayment[];
+    stocks: PartnerProductStock[];
+  },
+): SalesPartnerDTO {
+  const summary = computePartnerSummary(
+    partner.deliveries.map((d) => ({
+      billingMode: d.billingMode,
+      totalAgreedAmount: Number(d.totalAgreedAmount),
+    })),
+    partner.sales.map((s) => ({
+      totalReceivable: Number(s.totalReceivable),
+      estimatedProfit: Number(s.estimatedProfit),
+    })),
+    partner.payments.map((p) => ({ amount: Number(p.amount) })),
+    partner.stocks.map((st) => ({
+      quantity: st.quantity,
+      deliveredTotalQty: st.deliveredTotalQty,
+      soldTotalQty: st.soldTotalQty,
+      returnedTotalQty: st.returnedTotalQty,
+      lastAgreedUnitPrice: Number(st.lastAgreedUnitPrice),
+      lastUnitCogs: Number(st.lastUnitCogs),
+    })),
+  );
+
+  return {
+    id: partner.id,
+    name: partner.name,
+    type: partner.type,
+    contactName: partner.contactName,
+    phone: partner.phone,
+    location: partner.location,
+    defaultCommissionPct: Number(partner.defaultCommissionPct),
+    notes: partner.notes,
+    isActive: partner.isActive,
+    createdAt: partner.createdAt.toISOString(),
+    summary,
   };
 }

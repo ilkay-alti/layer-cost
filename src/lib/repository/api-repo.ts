@@ -1,17 +1,28 @@
 import type {
+  AdjustProductStockInput,
   AdjustSpoolInput,
+  CreatePartnerDeliveryInput,
+  CreatePartnerInput,
   CreatePrinterInput,
   CreatePrintJobInput,
   CreateProjectInput,
   CreateSpoolInput,
   CreateSupplyInput,
+  PartnerDetailDTO,
+  PartQrPayloadDTO,
   PrinterDTO,
   PrintJobDTO,
+  ProductStockTransactionDTO,
   ProjectDTO,
   QrQuickActionInput,
+  RecordPartnerPaymentInput,
+  RecordPartnerSaleInput,
+  ReturnPartnerStockInput,
+  SalesPartnerDTO,
   SpoolDTO,
   SpoolTransactionDTO,
   SupplyItemDTO,
+  TransitionPrintJobInput,
   UserSettingsDTO,
   WorkspaceRepository,
 } from './types';
@@ -117,6 +128,8 @@ export function createApiRepository(): WorkspaceRepository {
 
     listProjects: () => apiFetch<ProjectDTO[]>('/api/projects'),
     getProject: (id: string) => apiFetch<ProjectDTO>(`/api/projects/${id}`),
+    getProjectByQr: (qrToken: string) =>
+      apiFetch<PartQrPayloadDTO>(`/api/projects/qr/${encodeURIComponent(qrToken)}`),
     createProject: (input: CreateProjectInput) =>
       apiFetch<ProjectDTO>('/api/projects', {
         method: 'POST',
@@ -128,6 +141,16 @@ export function createApiRepository(): WorkspaceRepository {
         body: JSON.stringify(patch),
       }),
     deleteProject: (id: string) => apiFetch<void>(`/api/projects/${id}`, { method: 'DELETE' }),
+    listProjectStockTxs: (projectId: string) =>
+      apiFetch<ProductStockTransactionDTO[]>(`/api/projects/${projectId}/stock`),
+    adjustProjectStock: (projectId: string, input: AdjustProductStockInput) =>
+      apiFetch<{ project: ProjectDTO; transaction: ProductStockTransactionDTO }>(
+        `/api/projects/${projectId}/stock`,
+        {
+          method: 'POST',
+          body: JSON.stringify(input),
+        },
+      ),
 
     listJobs: () => apiFetch<PrintJobDTO[]>('/api/jobs'),
     createJob: (input: CreatePrintJobInput) =>
@@ -135,7 +158,46 @@ export function createApiRepository(): WorkspaceRepository {
         method: 'POST',
         body: JSON.stringify(input),
       }),
+    transitionJob: (jobId: string, input: TransitionPrintJobInput) =>
+      apiFetch<PrintJobDTO>(`/api/jobs/${jobId}/transition`, {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }),
     revertJob: (jobId: string) =>
       apiFetch<PrintJobDTO>(`/api/jobs/${jobId}/revert`, { method: 'POST' }),
+
+    listPartners: () => apiFetch<SalesPartnerDTO[]>('/api/partners'),
+    getPartnerDetail: (id: string) => apiFetch<PartnerDetailDTO>(`/api/partners/${id}`),
+    createPartner: (input: CreatePartnerInput) =>
+      apiFetch<SalesPartnerDTO>('/api/partners', {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }),
+    updatePartner: (id: string, patch) =>
+      apiFetch<SalesPartnerDTO>(`/api/partners/${id}`, {
+        method: 'PATCH',
+        body: JSON.stringify(patch),
+      }),
+    deletePartner: (id: string) => apiFetch<void>(`/api/partners/${id}`, { method: 'DELETE' }),
+    deliverToPartner: (partnerId: string, input: CreatePartnerDeliveryInput) =>
+      apiFetch<PartnerDetailDTO>(`/api/partners/${partnerId}/deliveries`, {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }),
+    recordPartnerSale: (partnerId: string, input: RecordPartnerSaleInput) =>
+      apiFetch<PartnerDetailDTO>(`/api/partners/${partnerId}/sales`, {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }),
+    returnFromPartner: (partnerId: string, input: ReturnPartnerStockInput) =>
+      apiFetch<PartnerDetailDTO>(`/api/partners/${partnerId}/returns`, {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }),
+    recordPartnerPayment: (partnerId: string, input: RecordPartnerPaymentInput) =>
+      apiFetch<PartnerDetailDTO>(`/api/partners/${partnerId}/payments`, {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }),
   };
 }

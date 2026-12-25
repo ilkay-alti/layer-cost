@@ -16,6 +16,7 @@ import {
   Package,
   RotateCcw,
   Settings,
+  Store,
   X,
 } from 'lucide-react';
 import { useWorkspace } from '@/hooks/use-workspace';
@@ -25,8 +26,9 @@ import { Badge, Button } from '@/components/ui/primitives';
 const NAV_ITEMS = [
   { href: '/dashboard', label: 'Kontrol Paneli', icon: LayoutDashboard },
   { href: '/calculator', label: 'Maliyet Hesaplayıcı', icon: Calculator },
-  { href: '/projects', label: 'Projeler', icon: FolderKanban },
+  { href: '/projects', label: 'Projeler & Mamul Stok', icon: FolderKanban },
   { href: '/jobs', label: 'Baskı Geçmişi', icon: History },
+  { href: '/partners', label: 'Satış Noktaları', icon: Store },
   { href: '/spools', label: 'Makara Stoğu', icon: Disc3, showLowStock: true },
   { href: '/ams', label: 'Sanal AMS', icon: Layers },
   { href: '/supplies', label: 'Donanım / BOM', icon: Package },

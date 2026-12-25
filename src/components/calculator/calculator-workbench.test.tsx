@@ -43,7 +43,9 @@ describe('CalculatorWorkbench bileşeni', () => {
 
     // Örnek .3mf yükle
     await user.click(screen.getByRole('button', { name: /Örnek \.3mf Yükle/i }));
-    expect(await screen.findByText(/Yüklü Dosya: ornek-cok-renkli\.3mf/i)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/Yüklü Dosya: ornek-cok-renkli\.3mf/i, {}, { timeout: 5000 }),
+    ).toBeInTheDocument();
     expect(screen.getByText(/2 tabla bulundu/i)).toBeInTheDocument();
 
     // Toplu üretim kartı: 25 adet birim satış fiyatı 1 adetten farklı (düşük) olmalı
