@@ -18,7 +18,7 @@ import { Button, Card } from '@/components/ui/primitives';
 export default function ProjectDetailPage() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
-  const { repo, notifyChanged } = useWorkspace();
+  const { repo, isReady, notifyChanged } = useWorkspace();
   const [data, setData] = useState<{
     project: ProjectDTO;
     settings: UserSettingsDTO;
@@ -44,8 +44,9 @@ export default function ProjectDetailPage() {
   }, [repo, params.id]);
 
   useEffect(() => {
+    if (!isReady) return;
     void load();
-  }, [load]);
+  }, [isReady, load]);
 
   if (error) {
     return (

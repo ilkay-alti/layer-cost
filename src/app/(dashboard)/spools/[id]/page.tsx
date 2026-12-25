@@ -22,7 +22,7 @@ const TX_LABELS: Record<SpoolTransactionDTO['type'], string> = {
 export default function SpoolDetailPage() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
-  const { repo, notifyChanged } = useWorkspace();
+  const { repo, isReady, notifyChanged } = useWorkspace();
   const [spool, setSpool] = useState<SpoolDTO | null>(null);
   const [transactions, setTransactions] = useState<SpoolTransactionDTO[]>([]);
   const [settings, setSettings] = useState<UserSettingsDTO | null>(null);
@@ -47,8 +47,9 @@ export default function SpoolDetailPage() {
   }, [repo, params.id]);
 
   useEffect(() => {
+    if (!isReady) return;
     void load();
-  }, [load]);
+  }, [isReady, load]);
 
   if (error) {
     return (

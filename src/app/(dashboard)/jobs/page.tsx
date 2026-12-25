@@ -2,10 +2,12 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { History, RotateCcw } from 'lucide-react';
+import { Download, History, RotateCcw } from 'lucide-react';
 import { useWorkspace } from '@/hooks/use-workspace';
+import { buildJobsCsv, downloadCsv } from '@/lib/export/csv';
 import { formatCurrency, formatDateTime, formatDuration, formatGrams } from '@/lib/format';
 import type { PrintJobDTO, UserSettingsDTO } from '@/lib/repository/types';
+import { useToast } from '@/components/ui/toast-provider';
 import { Badge, Button, Card, EmptyState } from '@/components/ui/primitives';
 
 const STATUS_META: Record<
@@ -20,7 +22,8 @@ const STATUS_META: Record<
 };
 
 export default function JobsPage() {
-  const { repo, refreshTrigger, notifyChanged } = useWorkspace();
+  const { toast } = useToast();
+  const { repo, isReady, refreshTrigger, notifyChanged } = useWorkspace();
   const [jobs, setJobs] = useState<PrintJobDTO[]>([]);
   const [settings, setSettings] = useState<UserSettingsDTO | null>(null);
   const [loading, setLoading] = useState(true);
@@ -39,8 +42,9 @@ export default function JobsPage() {
   }, [repo]);
 
   useEffect(() => {
+    if (!isReady) return;
     void load();
-  }, [load, refreshTrigger]);
+  }, [isReady, load, refreshTrigger]);
 
   const handleRevert = async (jobId: string) => {
     setBusyId(jobId);
@@ -48,6 +52,10 @@ export default function JobsPage() {
     try {
       await repo.revertJob(jobId);
       notifyChanged();
+      toast({
+        title: 'Stok düşümü geri alındı',
+        description: 'Harcanan filament gramajı makaralara iade edildi.',
+      });
       await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Stok düşümü geri alınamadı.');
@@ -68,9 +76,26 @@ export default function JobsPage() {
             alabilirsiniz.
           </p>
         </div>
-        <Link href="/calculator">
-          <Button>Yeni Baskı Kaydet</Button>
-        </Link>
+        <div className="flex flex-wrap gap-2">
+          <Button
+            variant="outline"
+            disabled={jobs.length === 0}
+            onClick={() => {
+              const csv = buildJobsCsv(jobs, cur);
+              downloadCsv('layercost-baski-gecmisi.csv', csv);
+              toast({
+                title: 'CSV indirildi',
+                description: `${jobs.length} baskı kaydı Excel uyumlu olarak dışa aktarıldı.`,
+              });
+            }}
+          >
+            <Download className="h-4 w-4" />
+            CSV İndir
+          </Button>
+          <Link href="/calculator">
+            <Button>Yeni Baskı Kaydet</Button>
+          </Link>
+        </div>
       </div>
 
       {error ? (

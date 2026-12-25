@@ -1,11 +1,14 @@
 'use client';
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { usePathname } from 'next/navigation';
 import { createApiRepository } from '@/lib/repository/api-repo';
 import { createDemoRepository, type DemoWorkspaceRepository } from '@/lib/repository/demo-repo';
 import type { WorkspaceRepository } from '@/lib/repository/types';
 
 export const DEMO_COOKIE_NAME = 'layercost_demo';
+
+const PUBLIC_PATHS = new Set(['/', '/login', '/register']);
 
 function readDemoCookie(): boolean {
   if (typeof document === 'undefined') return false;
@@ -27,6 +30,7 @@ export function disableDemoModeCookie(): void {
 
 interface WorkspaceContextValue {
   isDemo: boolean;
+  isReady: boolean;
   repo: WorkspaceRepository;
   lowStockCount: number;
   refreshTrigger: number;
@@ -46,12 +50,15 @@ export function WorkspaceProvider({
   initialIsDemo: boolean;
   children: React.ReactNode;
 }) {
+  const pathname = usePathname();
   const [isDemo, setIsDemo] = useState(initialIsDemo);
+  const [isReady, setIsReady] = useState(initialIsDemo);
   const [lowStockCount, setLowStockCount] = useState(0);
   const [refreshTrigger, setRefreshTrigger] = useState(0);
 
   useEffect(() => {
     setIsDemo(initialIsDemo || readDemoCookie());
+    setIsReady(true);
   }, [initialIsDemo]);
 
   const demoRepo = useMemo<DemoWorkspaceRepository>(() => createDemoRepository(), []);
@@ -70,6 +77,7 @@ export function WorkspaceProvider({
   const enterDemoMode = useCallback(() => {
     enableDemoModeCookie();
     setIsDemo(true);
+    setIsReady(true);
     notifyChanged();
   }, [notifyChanged]);
 
@@ -80,6 +88,11 @@ export function WorkspaceProvider({
   }, [notifyChanged]);
 
   useEffect(() => {
+    if (!isReady) return;
+    if (!isDemo && PUBLIC_PATHS.has(pathname)) {
+      return;
+    }
+
     let active = true;
     repo
       .listSpools()
@@ -90,16 +103,17 @@ export function WorkspaceProvider({
         );
       })
       .catch(() => {
-        // Giriş yapılmamış sayfalarda sessizce yoksay
+        // Oturumsuz sayfalarda sessizce yoksay
       });
     return () => {
       active = false;
     };
-  }, [repo, refreshTrigger]);
+  }, [isReady, isDemo, pathname, repo, refreshTrigger]);
 
   const value = useMemo<WorkspaceContextValue>(
     () => ({
       isDemo,
+      isReady,
       repo,
       lowStockCount,
       refreshTrigger,
@@ -111,6 +125,7 @@ export function WorkspaceProvider({
     }),
     [
       isDemo,
+      isReady,
       repo,
       lowStockCount,
       refreshTrigger,

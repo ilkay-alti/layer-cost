@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createDemoRepository } from './demo-repo';
+import { thumbnailDataUrlSchema } from '@/lib/validators/schemas';
 
 describe('DemoLocalRepository (İzole Demo Modu ve Muhasebe Kuralları)', () => {
   beforeEach(() => {
@@ -123,5 +124,15 @@ describe('DemoLocalRepository (İzole Demo Modu ve Muhasebe Kuralları)', () => 
     repo.resetDemo();
     const afterReset = await repo.getSpoolByQr('LC-PLA-KOMUR-01');
     expect(afterReset.remainingGrams).toBe(before);
+  });
+
+  it('demo seed projelerinin tamamı Zod güvenlik şemasından geçen gerçek PNG önizlemelere sahiptir', async () => {
+    const repo = createDemoRepository();
+    const projects = await repo.listProjects();
+    expect(projects.length).toBeGreaterThanOrEqual(3);
+    for (const proj of projects) {
+      expect(proj.thumbnailDataUrl).toBeTruthy();
+      expect(thumbnailDataUrlSchema.safeParse(proj.thumbnailDataUrl).success).toBe(true);
+    }
   });
 });

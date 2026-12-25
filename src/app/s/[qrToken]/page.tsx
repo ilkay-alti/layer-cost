@@ -10,7 +10,7 @@ import { Button, Card } from '@/components/ui/primitives';
 
 export default function QrSpoolMobilePage() {
   const params = useParams<{ qrToken: string }>();
-  const { repo, notifyChanged } = useWorkspace();
+  const { repo, isReady, notifyChanged } = useWorkspace();
   const [spool, setSpool] = useState<SpoolDTO | null>(null);
   const [printers, setPrinters] = useState<PrinterDTO[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -29,8 +29,9 @@ export default function QrSpoolMobilePage() {
   }, [repo, params.qrToken]);
 
   useEffect(() => {
+    if (!isReady) return;
     void load();
-  }, [load]);
+  }, [isReady, load]);
 
   if (error) {
     return (

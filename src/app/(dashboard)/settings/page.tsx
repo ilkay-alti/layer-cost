@@ -6,10 +6,12 @@ import { useWorkspace } from '@/hooks/use-workspace';
 import { CURRENCY_CODES } from '@/lib/validators/schemas';
 import { formatCurrency } from '@/lib/format';
 import type { PrinterDTO, UserSettingsDTO } from '@/lib/repository/types';
+import { useToast } from '@/components/ui/toast-provider';
 import { Badge, Button, Card, Input, Label, Modal, Select } from '@/components/ui/primitives';
 
 export default function SettingsPage() {
-  const { repo, refreshTrigger, notifyChanged } = useWorkspace();
+  const { toast } = useToast();
+  const { repo, isReady, refreshTrigger, notifyChanged } = useWorkspace();
   const [settings, setSettings] = useState<UserSettingsDTO | null>(null);
   const [printers, setPrinters] = useState<PrinterDTO[]>([]);
   const [savedBanner, setSavedBanner] = useState(false);
@@ -32,8 +34,9 @@ export default function SettingsPage() {
   }, [repo]);
 
   useEffect(() => {
+    if (!isReady) return;
     void load();
-  }, [load, refreshTrigger]);
+  }, [isReady, load, refreshTrigger]);
 
   const handleSaveSettings = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -42,6 +45,7 @@ export default function SettingsPage() {
     setSettings(updated);
     setSavedBanner(true);
     notifyChanged();
+    toast({ title: 'Ayarlar güncellendi' });
     setTimeout(() => setSavedBanner(false), 3000);
   };
 

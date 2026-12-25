@@ -6,6 +6,7 @@ import { useWorkspace } from '@/hooks/use-workspace';
 import { formatCurrency } from '@/lib/format';
 import { SUPPLY_CATEGORIES } from '@/lib/validators/schemas';
 import type { SupplyCategory, SupplyItemDTO, UserSettingsDTO } from '@/lib/repository/types';
+import { useToast } from '@/components/ui/toast-provider';
 import { Badge, Button, Card, Input, Label, Modal, Select } from '@/components/ui/primitives';
 
 const CATEGORY_LABELS: Record<SupplyCategory, string> = {
@@ -16,7 +17,8 @@ const CATEGORY_LABELS: Record<SupplyCategory, string> = {
 };
 
 export default function SuppliesPage() {
-  const { repo, refreshTrigger, notifyChanged } = useWorkspace();
+  const { toast } = useToast();
+  const { repo, isReady, refreshTrigger, notifyChanged } = useWorkspace();
   const [items, setItems] = useState<SupplyItemDTO[]>([]);
   const [settings, setSettings] = useState<UserSettingsDTO | null>(null);
   const [open, setOpen] = useState(false);
@@ -33,8 +35,9 @@ export default function SuppliesPage() {
   }, [repo]);
 
   useEffect(() => {
+    if (!isReady) return;
     void load();
-  }, [load, refreshTrigger]);
+  }, [isReady, load, refreshTrigger]);
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -47,6 +50,7 @@ export default function SuppliesPage() {
     setOpen(false);
     setName('');
     notifyChanged();
+    toast({ title: 'BOM kalemi eklendi', description: `${name} kataloğa kaydedildi.` });
     await load();
   };
 

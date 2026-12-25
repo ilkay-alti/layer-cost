@@ -70,6 +70,13 @@ Dilimlenmiş `.3mf` (Bambu Studio / OrcaSlicer) veya `.gcode` (Bambu / Orca / Pr
 - Aynı `WorkspaceRepository` arayüzü üzerinden `DemoLocalRepository` (`localStorage`) devreye girer; gerçek PostgreSQL/API yoluna birebir eşdeğer (parity) çalışır.
 - Paket içinde gerçek bir 2 tablalı örnek dosya bulunur: `public/samples/ornek-cok-renkli.3mf`.
 
+### 6. Toplu Üretim, Müşteri Teklif Kartı & Excel Uyumlu CSV Dışa Aktarma
+
+- **Toplu Üretim Simülatörü (`src/lib/costing/batch.ts`):** `1 / 5 / 10 / 25` adetlik siparişlerde tek seferlik kurulum/hazırlık süresini adede bölerek birim maliyet düşüşünü ve toptan satış fiyatını canlı hesaplar.
+- **Müşteri Teklif Kartı (`src/lib/costing/quote-formatter.ts`):** İç COGS maliyetlerini gizleyerek WhatsApp/e-posta için tek tık kopyalanabilir ve yazdırılabilir/PDF teklif özeti üretir.
+- **Excel Uyumlu CSV Export (`src/lib/export/csv.ts`):** Makara stoğu ve baskı geçmişini UTF-8 BOM + `;` ayraç ve CSV Formula Injection korumasıyla indirir.
+- **Performans:** `next dev --turbopack`, Recharts `next/dynamic` kod bölme, `optimizePackageImports` ve bellek içi önbellekli demo deposu.
+
 ---
 
 ## Sistem Mimarisi

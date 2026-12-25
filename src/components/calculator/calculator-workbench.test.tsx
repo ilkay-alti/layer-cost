@@ -11,7 +11,7 @@ describe('CalculatorWorkbench bileşeni', () => {
     vi.restoreAllMocks();
   });
 
-  it('örnek .3mf dosyasını yükler, tabla değiştirir ve geçersiz marj+komisyon uyarısını gösterir', async () => {
+  it('örnek .3mf yükler, tabla değiştirir, toplu üretim/teklif sunar ve geçersiz marjda uyarır', async () => {
     const user = userEvent.setup();
     const seed = createDemoSeed();
     const sampleBytes = readFileSync(
@@ -45,6 +45,19 @@ describe('CalculatorWorkbench bileşeni', () => {
     await user.click(screen.getByRole('button', { name: /Örnek \.3mf Yükle/i }));
     expect(await screen.findByText(/Yüklü Dosya: ornek-cok-renkli\.3mf/i)).toBeInTheDocument();
     expect(screen.getByText(/2 tabla bulundu/i)).toBeInTheDocument();
+
+    // Toplu üretim kartı: 25 adet birim satış fiyatı 1 adetten farklı (düşük) olmalı
+    expect(screen.getByTestId('batch-pricing-card')).toBeInTheDocument();
+    const unitPrice1 = screen.getByTestId('batch-unit-price-1').textContent;
+    const unitPrice25 = screen.getByTestId('batch-unit-price-25').textContent;
+    expect(unitPrice25).not.toBe(unitPrice1);
+
+    // Müşteri Teklifi modalı iç maliyeti (COGS) gizler
+    await user.click(screen.getByRole('button', { name: /Müşteri Teklifi Oluştur/i }));
+    const quotePreview = await screen.findByTestId('quote-preview');
+    expect(quotePreview.textContent).toContain('3D Baskı Fiyat Teklifiniz');
+    expect(quotePreview.textContent).not.toContain('COGS');
+    await user.click(screen.getByRole('button', { name: 'Kapat' }));
 
     const plate1Cogs = screen.getByTestId('total-cogs').textContent;
 

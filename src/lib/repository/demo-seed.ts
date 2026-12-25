@@ -409,7 +409,8 @@ export function createDemoSeed(): WorkspaceSnapshot {
         plateName: 'Ana Gövde',
         slicerPrinterModelId: 'BL-P001',
         nozzleDiameterMm: 0.4,
-        thumbnailDataUrl: null,
+        thumbnailDataUrl:
+          'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAABACAYAAADlNHIOAAABD0lEQVR4nO3VsW0CQRCGUUyAnEGASCw5J6AC6qECugbk2LaQjh6OPc3Ozgu+/KR3s//qY72ZFNdqu9tPigsAgNoBiAaIHqHquYDoC4j+gOoBAFA7I2yEawdgJIC/66FMAEYBaDko98tnmboc4ei/MuUFAACQMgCjABhhI5wyTxAAAABGAMgwwrfHz+yMcIN+/5+z6/4CAAAAACAQwAgb4doXAGAggO/jeZHeAVjqmwCMAtByhHdfp0V6Z4SX+qYuR9gFeIIAAACQCyDDCPdYqRHusVJPUI8BAACgCYARNsIp8wQBAABgBAAjbIRT1uUTJADpAhAN0HKEFTzCmnEB0R9QPQAAameEjXDtAACo3QtOYvBcsiT38wAAAABJRU5ErkJggg==',
         printTimeSeconds: 12480,
         totalWeightGrams: 148.6,
         flushWeightGrams: 23.6,
@@ -489,7 +490,8 @@ export function createDemoSeed(): WorkspaceSnapshot {
         plateName: 'Tabla 1',
         slicerPrinterModelId: 'BL-P001',
         nozzleDiameterMm: 0.4,
-        thumbnailDataUrl: null,
+        thumbnailDataUrl:
+          'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAABACAYAAADlNHIOAAABkklEQVR4nO2asXFCMRBEwQEpDpzSABUQUoFbdQU0QAXUQAVkMIQEYOmfTivdvWBj7dzT3s6fr9X6a3NHOq223z93pBMAAJBbAFADUJdQdpEAdQLUBrILAADILUo4cgkfTrdi7X4v3VXjzy0BIwBQDL8WQlgAyuHXQAgJQD34GghuADwLZv93favt8TycPvkNVcLq274kCWFWkHrASyEAAAB2AB7Dep7TA4IbgJ4l3KIoS871KOTpS7jFTa9VyxRMv4J6D78FBAAYh2+FEAaAcvitILgB6FHCnoVbKmsZT13C6ttvSUHaFQQAAAAgBYARS9jTEyVMAl4TAAAAAAAAlDBfwqMloHUKlnoIsYLUEKzDTw3ACsFyLgCMEKxn8k+Yf8LtEsCrCPEK4l0QAAAwA4R3nt0A9CxhXkeLS3jkJPznNdQKGg1Cic+wANQQSj2GBqCCUOPPDYCqhNXFXOstZAkr0rDUU/gV5A3C6iUlACuMludPCQAVAPAsYSQuYVSQALWB7AIAAHKLEqaEcwsAAMitByvfsZnN0d9+AAAAAElFTkSuQmCC',
         printTimeSeconds: 7800,
         totalWeightGrams: 112.0,
         flushWeightGrams: 0,
@@ -549,7 +551,8 @@ export function createDemoSeed(): WorkspaceSnapshot {
         plateName: 'masa-lambasi',
         slicerPrinterModelId: 'N1',
         nozzleDiameterMm: 0.4,
-        thumbnailDataUrl: null,
+        thumbnailDataUrl:
+          'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAABACAYAAADlNHIOAAABvUlEQVR4nO2bMU7DQBBFbYqEbinC/aucID0n4AicAHECGkdEspQgEqXJvsfOL37jabz/7fjPWvY0P22WiNPUXnZLxCkAAqC2AoAGQIdQdaUD6A6gb6C6AiAAdsvn4fmk7/fXC63XH1mn164I4Y/9tHy9bS/0c+1cj6rTa1d0ALHzV9Fr1wHoaX4AwOav1wMANB8HQIdQz8C9Vi8bwvTOP6+XfARZzA8A2PySAEzmk2GMhTAVuLfqpULYtPPRDqAA2MyncgABYDSfCmMcgMl8BAB1+qUD91p9+BC27nwqjBEAZvOHB0Cba5uGugIwmGubhrqGsC1wb9WHDGHDzr63PuwjyGDuPfUhAVjMNY2iGACz+V0B5AT8d33IEG7/ZBTt6QcKwGh+GQBW84cH0OTTUG8v0NfRlsAlTsBYCDf5K+nuHUAAaNJpiPBBAcBgflkAFvMxAEQIz/BvSaavpPGvow07n9r96COoyaahsgAM5pcF0CTTELl+/BclwwmYXL+iA+hRFO0AGkDLf8IeAEQg02vXAKCmIXrteAjPvz7Y6h3I9NoVHVBZARAAtRUANAA6hKorHUB3AH0D1RUAsI5BhWj1WijiUQAAAABJRU5ErkJggg==',
         printTimeSeconds: 9600,
         totalWeightGrams: 95.0,
         flushWeightGrams: 0,

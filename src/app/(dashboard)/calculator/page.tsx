@@ -14,7 +14,7 @@ import { Card } from '@/components/ui/primitives';
 
 export default function CalculatorPage() {
   const router = useRouter();
-  const { repo, refreshTrigger, notifyChanged } = useWorkspace();
+  const { repo, isReady, refreshTrigger, notifyChanged } = useWorkspace();
   const [data, setData] = useState<{
     settings: UserSettingsDTO;
     printers: PrinterDTO[];
@@ -33,8 +33,9 @@ export default function CalculatorPage() {
   }, [repo]);
 
   useEffect(() => {
+    if (!isReady) return;
     void load();
-  }, [load, refreshTrigger]);
+  }, [isReady, load, refreshTrigger]);
 
   return (
     <div className="space-y-6">

@@ -2,23 +2,40 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Box, Calculator, Plus, Trash2 } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { Box, Calculator, Copy, Play, Plus, Trash2 } from 'lucide-react';
 import { useWorkspace } from '@/hooks/use-workspace';
 import { formatCurrency, formatDuration, formatGrams } from '@/lib/format';
-import type { ProjectDTO, UserSettingsDTO } from '@/lib/repository/types';
+import type {
+  CreatePrintJobInput,
+  ProjectDTO,
+  SpoolDTO,
+  UserSettingsDTO,
+} from '@/lib/repository/types';
+import { StartPrintJobDialog } from '@/components/jobs/start-print-job-dialog';
+import { useToast } from '@/components/ui/toast-provider';
 import { Badge, Button, Card, EmptyState } from '@/components/ui/primitives';
 
 export default function ProjectsPage() {
-  const { repo, refreshTrigger, notifyChanged } = useWorkspace();
+  const router = useRouter();
+  const { toast } = useToast();
+  const { repo, isReady, refreshTrigger, notifyChanged } = useWorkspace();
   const [projects, setProjects] = useState<ProjectDTO[]>([]);
+  const [spools, setSpools] = useState<SpoolDTO[]>([]);
   const [settings, setSettings] = useState<UserSettingsDTO | null>(null);
   const [loading, setLoading] = useState(true);
+  const [printTarget, setPrintTarget] = useState<ProjectDTO | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const [list, s] = await Promise.all([repo.listProjects(), repo.getSettings()]);
+      const [list, spoolList, s] = await Promise.all([
+        repo.listProjects(),
+        repo.listSpools(),
+        repo.getSettings(),
+      ]);
       setProjects(list);
+      setSpools(spoolList);
       setSettings(s);
     } finally {
       setLoading(false);
@@ -26,8 +43,60 @@ export default function ProjectsPage() {
   }, [repo]);
 
   useEffect(() => {
+    if (!isReady) return;
     void load();
-  }, [load, refreshTrigger]);
+  }, [isReady, load, refreshTrigger]);
+
+  const handleClone = async (project: ProjectDTO) => {
+    await repo.createProject({
+      printerId: project.printerId,
+      name: `${project.name} (Kopya)`,
+      description: project.description,
+      sourceFileName: project.sourceFileName,
+      sourceFileType: project.sourceFileType,
+      selectedPlateIndex: project.selectedPlateIndex,
+      plateCount: project.plateCount,
+      plateName: project.plateName,
+      slicerPrinterModelId: project.slicerPrinterModelId,
+      nozzleDiameterMm: project.nozzleDiameterMm,
+      thumbnailDataUrl: project.thumbnailDataUrl,
+      printTimeSeconds: project.printTimeSeconds,
+      totalWeightGrams: project.totalWeightGrams,
+      flushWeightGrams: project.flushWeightGrams,
+      failureRatePct: project.failureRatePct,
+      laborMinutes: project.laborMinutes,
+      hourlyLaborRate: project.hourlyLaborRate,
+      electricityRatePerKwh: project.electricityRatePerKwh,
+      targetProfitMarginPct: project.targetProfitMarginPct,
+      marketplaceFeePct: project.marketplaceFeePct,
+      vatPct: project.vatPct,
+      marketplaceFeeOnGross: project.marketplaceFeeOnGross,
+      calculatedCogs: project.calculatedCogs,
+      suggestedRetailPrice: project.suggestedRetailPrice,
+      estimatedNetProfit: project.estimatedNetProfit,
+      filaments: project.filaments.map(({ id: _id, ...rest }) => rest),
+      bomItems: project.bomItems.map(({ id: _id, ...rest }) => rest),
+    });
+    notifyChanged();
+    toast({ title: 'Proje klonlandı', description: `${project.name} (Kopya) oluşturuldu.` });
+    await load();
+  };
+
+  const buildJobFilaments = (project: ProjectDTO): CreatePrintJobInput['filaments'] => {
+    return project.filaments.map((f) => {
+      const linked = f.spoolId ? spools.find((s) => s.id === f.spoolId) : undefined;
+      const pricePerKg =
+        linked && linked.initialWeightGrams > 0
+          ? (linked.purchasePrice / linked.initialWeightGrams) * 1000
+          : f.fallbackPricePerKg;
+      return {
+        spoolId: f.spoolId,
+        spoolNameSnapshot: linked ? linked.name : `${f.material} (${f.colorHex})`,
+        plannedGrams: f.modelGrams + f.flushGrams,
+        unitCostPerGram: Number((pricePerKg / 1000).toFixed(5)),
+      };
+    });
+  };
 
   const cur = settings?.currency ?? 'TRY';
 
@@ -128,27 +197,45 @@ export default function ProjectsPage() {
                   </div>
                 </div>
 
-                <div className="mt-4 flex items-center justify-between pt-2">
-                  <Badge tone="emerald">
-                    Net Kâr: {formatCurrency(project.estimatedNetProfit, cur)}
-                  </Badge>
-                  <div className="flex gap-1">
+                <div className="mt-4 space-y-2.5 pt-2">
+                  <div className="flex items-center justify-between">
+                    <Badge tone="emerald">
+                      Net Kâr: {formatCurrency(project.estimatedNetProfit, cur)}
+                    </Badge>
+                    <div className="flex gap-1">
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        onClick={() => void handleClone(project)}
+                        title="Projeyi klonla"
+                      >
+                        <Copy className="h-4 w-4 text-zinc-400 hover:text-zinc-100" />
+                      </Button>
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        onClick={async () => {
+                          await repo.deleteProject(project.id);
+                          notifyChanged();
+                          toast({ title: 'Proje silindi', tone: 'info' });
+                          await load();
+                        }}
+                        title="Projeyi sil"
+                      >
+                        <Trash2 className="h-4 w-4 text-zinc-400 hover:text-red-400" />
+                      </Button>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2">
                     <Link href={`/projects/${project.id}`}>
-                      <Button size="sm" variant="secondary">
-                        Aç
+                      <Button size="sm" variant="secondary" className="w-full">
+                        Düzenle
                       </Button>
                     </Link>
-                    <Button
-                      size="icon"
-                      variant="ghost"
-                      onClick={async () => {
-                        await repo.deleteProject(project.id);
-                        notifyChanged();
-                        await load();
-                      }}
-                      title="Projeyi sil"
-                    >
-                      <Trash2 className="h-4 w-4 text-zinc-400 hover:text-red-400" />
+                    <Button size="sm" onClick={() => setPrintTarget(project)}>
+                      <Play className="h-3.5 w-3.5" />
+                      Baskı Başlat
                     </Button>
                   </div>
                 </div>
@@ -157,6 +244,29 @@ export default function ProjectsPage() {
           ))}
         </div>
       )}
+
+      {printTarget ? (
+        <StartPrintJobDialog
+          open={Boolean(printTarget)}
+          onClose={() => setPrintTarget(null)}
+          defaultTitle={printTarget.name}
+          projectId={printTarget.id}
+          printerId={printTarget.printerId}
+          printTimeSeconds={printTarget.printTimeSeconds}
+          unitCogs={printTarget.calculatedCogs}
+          unitSalePrice={printTarget.suggestedRetailPrice}
+          filaments={buildJobFilaments(printTarget)}
+          onSubmit={async (input) => {
+            await repo.createJob(input);
+            notifyChanged();
+            toast({
+              title: 'Baskı kaydı oluşturuldu',
+              description: `${input.title} için stoktan düşüm yapıldı.`,
+            });
+            router.push('/jobs');
+          }}
+        />
+      ) : null}
     </div>
   );
 }

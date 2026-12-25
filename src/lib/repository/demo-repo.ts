@@ -40,50 +40,54 @@ export function computeSpoolStatus(
   return 'ACTIVE';
 }
 
-function loadSnapshot(): WorkspaceSnapshot {
-  if (typeof window === 'undefined') {
-    return createDemoSeed();
-  }
-  try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) {
-      const seed = createDemoSeed();
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(seed));
-      return seed;
-    }
-    return JSON.parse(raw) as WorkspaceSnapshot;
-  } catch {
-    return createDemoSeed();
-  }
-}
-
-function saveSnapshot(snapshot: WorkspaceSnapshot): void {
-  if (typeof window === 'undefined') return;
-  try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(snapshot));
-  } catch {
-    // Depolama kotası dolarsa sessizce bellekte devam et
-  }
-}
-
 export interface DemoWorkspaceRepository extends WorkspaceRepository {
   resetDemo(): void;
 }
 
 export function createDemoRepository(): DemoWorkspaceRepository {
   let memoryState: WorkspaceSnapshot | null = null;
+  let cachedRaw: string | null = null;
 
   const read = (): WorkspaceSnapshot => {
     if (typeof window === 'undefined') {
       if (!memoryState) memoryState = createDemoSeed();
       return memoryState;
     }
-    return loadSnapshot();
+    try {
+      const raw = window.localStorage.getItem(STORAGE_KEY);
+      if (raw && raw === cachedRaw && memoryState) {
+        return memoryState;
+      }
+      if (!raw) {
+        const seed = createDemoSeed();
+        const serialized = JSON.stringify(seed);
+        window.localStorage.setItem(STORAGE_KEY, serialized);
+        cachedRaw = serialized;
+        memoryState = seed;
+        return seed;
+      }
+      const parsed = JSON.parse(raw) as WorkspaceSnapshot;
+      cachedRaw = raw;
+      memoryState = parsed;
+      return parsed;
+    } catch {
+      const seed = createDemoSeed();
+      memoryState = seed;
+      cachedRaw = null;
+      return seed;
+    }
   };
 
   const commit = (snapshot: WorkspaceSnapshot): void => {
     memoryState = snapshot;
-    saveSnapshot(snapshot);
+    if (typeof window === 'undefined') return;
+    try {
+      const serialized = JSON.stringify(snapshot);
+      window.localStorage.setItem(STORAGE_KEY, serialized);
+      cachedRaw = serialized;
+    } catch {
+      // Depolama kotası dolarsa bellekte devam et
+    }
   };
 
   const buildPrinterUnits = (printerId: string, amsUnitCount: number): AmsUnitDTO[] => {

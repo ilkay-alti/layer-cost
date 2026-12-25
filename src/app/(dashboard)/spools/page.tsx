@@ -2,12 +2,14 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { AlertTriangle, Plus, QrCode, Search } from 'lucide-react';
+import { AlertTriangle, Download, Plus, QrCode, Search } from 'lucide-react';
 import { useWorkspace } from '@/hooks/use-workspace';
+import { buildSpoolsCsv, downloadCsv } from '@/lib/export/csv';
 import { formatCurrency, formatGrams } from '@/lib/format';
 import { FILAMENT_MATERIALS } from '@/lib/validators/schemas';
 import type { SpoolDTO, UserSettingsDTO } from '@/lib/repository/types';
 import { QrLabelDialog } from '@/components/spools/qr-label-dialog';
+import { useToast } from '@/components/ui/toast-provider';
 import {
   Badge,
   Button,
@@ -21,7 +23,8 @@ import {
 } from '@/components/ui/primitives';
 
 export default function SpoolsPage() {
-  const { repo, refreshTrigger, notifyChanged } = useWorkspace();
+  const { toast } = useToast();
+  const { repo, isReady, refreshTrigger, notifyChanged } = useWorkspace();
   const [spools, setSpools] = useState<SpoolDTO[]>([]);
   const [settings, setSettings] = useState<UserSettingsDTO | null>(null);
   const [loading, setLoading] = useState(true);
@@ -59,8 +62,9 @@ export default function SpoolsPage() {
   }, [repo]);
 
   useEffect(() => {
+    if (!isReady) return;
     void load();
-  }, [load, refreshTrigger]);
+  }, [isReady, load, refreshTrigger]);
 
   const filtered = useMemo(() => {
     return spools.filter((spool) => {
@@ -113,6 +117,7 @@ export default function SpoolsPage() {
       setName('');
       setNotes('');
       notifyChanged();
+      toast({ title: 'Makara eklendi', description: `${brand} ${name} stoğa kaydedildi.` });
       await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Makara eklenemedi.');
@@ -129,6 +134,21 @@ export default function SpoolsPage() {
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
+          <Button
+            variant="outline"
+            disabled={filtered.length === 0}
+            onClick={() => {
+              const csv = buildSpoolsCsv(filtered, settings?.currency ?? 'TRY');
+              downloadCsv('layercost-makara-stogu.csv', csv);
+              toast({
+                title: 'CSV indirildi',
+                description: `${filtered.length} makara Excel uyumlu olarak dışa aktarıldı.`,
+              });
+            }}
+          >
+            <Download className="h-4 w-4" />
+            CSV İndir
+          </Button>
           <Button
             variant="secondary"
             disabled={filtered.length === 0}

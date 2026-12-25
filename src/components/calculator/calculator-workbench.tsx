@@ -1,9 +1,12 @@
 'use client';
 
+import dynamic from 'next/dynamic';
 import { useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   FileArchive,
+  FileText,
+  Layers,
   Play,
   Plus,
   Save,
@@ -11,18 +14,8 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react';
-import {
-  Bar,
-  BarChart,
-  Cell,
-  Pie,
-  PieChart,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts';
-import { calculateCogs } from '@/lib/costing/engine';
+import { calculateBatchTiers } from '@/lib/costing/batch';
+import { calculateCogs, type CogsInput } from '@/lib/costing/engine';
 import { formatCurrency, formatDuration, formatGrams, formatPercent } from '@/lib/format';
 import {
   matchFilamentToSpool,
@@ -44,8 +37,18 @@ import type {
   SupplyItemDTO,
   UserSettingsDTO,
 } from '@/lib/repository/types';
+import { QuoteModal } from '@/components/calculator/quote-modal';
 import { StartPrintJobDialog } from '@/components/jobs/start-print-job-dialog';
+import { useToast } from '@/components/ui/toast-provider';
 import { Badge, Button, Card, Input, Label, Select } from '@/components/ui/primitives';
+
+const CalculatorCharts = dynamic(
+  () => import('@/components/charts/calculator-charts').then((m) => m.CalculatorCharts),
+  {
+    ssr: false,
+    loading: () => <Card className="h-52 animate-pulse bg-zinc-900/60" />,
+  },
+);
 
 const CATEGORY_LABELS: Record<ProjectBomItemDTO['category'], string> = {
   HARDWARE: 'Donanım',
@@ -53,8 +56,6 @@ const CATEGORY_LABELS: Record<ProjectBomItemDTO['category'], string> = {
   CONSUMABLE: 'Sarf',
   SHIPPING: 'Kargo',
 };
-
-const CHART_COLORS = ['#f59e0b', '#06b6d4', '#8b5cf6', '#ef4444', '#10b981', '#ec4899'];
 
 function getSpoolPricePerKg(spool: SpoolDTO): number {
   return spool.initialWeightGrams > 0
@@ -79,12 +80,14 @@ export function CalculatorWorkbench({
   onSaveProject: (input: CreateProjectInput) => Promise<void>;
   onCreateJob: (input: CreatePrintJobInput) => Promise<void>;
 }) {
+  const { toast } = useToast();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
   const [parseError, setParseError] = useState<string | null>(null);
   const [parsing, setParsing] = useState(false);
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
   const [jobDialogOpen, setJobDialogOpen] = useState(false);
+  const [quoteModalOpen, setQuoteModalOpen] = useState(false);
 
   // Ayrıştırılmış dilimleyici durumu
   const [parsedResult, setParsedResult] = useState<ParsedSliceResult | null>(null);
@@ -152,7 +155,6 @@ export function CalculatorWorkbench({
     initialProject?.marketplaceFeeOnGross ?? settings.marketplaceFeeOnGross,
   );
 
-  // Katalogdan BOM ekleme
   const [selectedSupplyId, setSelectedSupplyId] = useState('');
 
   const selectedPrinter = useMemo(
@@ -228,6 +230,10 @@ export function CalculatorWorkbench({
       if (firstPlate) {
         applyPlate(firstPlate, parsed);
       }
+      toast({
+        title: `${file.name} ayrıştırıldı`,
+        description: `${parsed.plates.length} tabla verisi tarayıcıda okundu.`,
+      });
     } catch (err) {
       setParseError(err instanceof Error ? err.message : 'Dosya ayrıştırılamadı.');
     } finally {
@@ -251,6 +257,11 @@ export function CalculatorWorkbench({
       if (firstPlate) {
         applyPlate(firstPlate, parsed);
       }
+      toast({
+        title: 'Örnek .3mf yüklendi',
+        description: '2 tablalı Bambu Studio dosyası başarıyla analiz edildi.',
+        tone: 'info',
+      });
     } catch (err) {
       setParseError(err instanceof Error ? err.message : 'Örnek dosya okunamadı.');
     } finally {
@@ -258,8 +269,8 @@ export function CalculatorWorkbench({
     }
   };
 
-  const cogs = useMemo(() => {
-    return calculateCogs({
+  const cogsInput = useMemo<CogsInput>(
+    () => ({
       printTimeSeconds: printTimeMinutes * 60,
       filaments: filaments.map((fil) => {
         const linked = fil.spoolId ? spools.find((s) => s.id === fil.spoolId) : undefined;
@@ -284,22 +295,26 @@ export function CalculatorWorkbench({
       marketplaceFeePct,
       vatPct,
       marketplaceFeeOnGross,
-    });
-  }, [
-    printTimeMinutes,
-    filaments,
-    spools,
-    selectedPrinter,
-    electricityRate,
-    failureRatePct,
-    laborMinutes,
-    hourlyLaborRate,
-    bomItems,
-    targetMarginPct,
-    marketplaceFeePct,
-    vatPct,
-    marketplaceFeeOnGross,
-  ]);
+    }),
+    [
+      printTimeMinutes,
+      filaments,
+      spools,
+      selectedPrinter,
+      electricityRate,
+      failureRatePct,
+      laborMinutes,
+      hourlyLaborRate,
+      bomItems,
+      targetMarginPct,
+      marketplaceFeePct,
+      vatPct,
+      marketplaceFeeOnGross,
+    ],
+  );
+
+  const cogs = useMemo(() => calculateCogs(cogsInput), [cogsInput]);
+  const batchTiers = useMemo(() => calculateBatchTiers(cogsInput, [1, 5, 10, 25]), [cogsInput]);
 
   const cogsChartData = [
     { name: 'Filament', value: Number(cogs.filamentCost.toFixed(2)) },
@@ -322,6 +337,11 @@ export function CalculatorWorkbench({
         { name: 'Net Kâr', tutar: Number(cogs.netProfit.toFixed(2)), fill: '#10b981' },
       ]
     : [];
+
+  const materialsSummary = filaments.map((f) => {
+    const linked = f.spoolId ? spools.find((s) => s.id === f.spoolId) : undefined;
+    return linked ? `${linked.material} (${linked.colorName ?? linked.name})` : f.material;
+  });
 
   const handleSave = async () => {
     setSaveMessage(null);
@@ -356,6 +376,10 @@ export function CalculatorWorkbench({
     };
     await onSaveProject(payload);
     setSaveMessage('Proje başarıyla kaydedildi.');
+    toast({
+      title: 'Proje kaydedildi',
+      description: `${payload.name} projelerinize eklendi.`,
+    });
     setTimeout(() => setSaveMessage(null), 3500);
   };
 
@@ -493,7 +517,7 @@ export function CalculatorWorkbench({
       <div className="grid gap-6 xl:grid-cols-12">
         {/* Sol Sütun: Girdiler */}
         <div className="space-y-6 xl:col-span-7">
-          <Card className="p-5 space-y-4">
+          <Card className="space-y-4 p-5">
             <div className="flex items-center gap-3">
               {thumbnailDataUrl ? (
                 // eslint-disable-next-line @next/next/no-img-element
@@ -544,7 +568,7 @@ export function CalculatorWorkbench({
           </Card>
 
           {/* 1. Filament & Purge */}
-          <Card className="p-5 space-y-4">
+          <Card className="space-y-4 p-5">
             <div className="flex items-center justify-between">
               <div>
                 <h3 className="text-sm font-semibold text-zinc-100">
@@ -583,7 +607,7 @@ export function CalculatorWorkbench({
                   key={`${fil.slotIndex}-${idx}`}
                   className="grid gap-2 rounded-lg border border-zinc-800 bg-zinc-950/60 p-3 sm:grid-cols-12 sm:items-end"
                 >
-                  <div className="sm:col-span-4 space-y-1">
+                  <div className="space-y-1 sm:col-span-4">
                     <Label>Bağlı Makara</Label>
                     <Select
                       value={fil.spoolId ?? ''}
@@ -621,7 +645,7 @@ export function CalculatorWorkbench({
                         ))}
                     </Select>
                   </div>
-                  <div className="sm:col-span-2 space-y-1">
+                  <div className="space-y-1 sm:col-span-2">
                     <Label>Tür</Label>
                     <Select
                       value={fil.material}
@@ -642,7 +666,7 @@ export function CalculatorWorkbench({
                       ))}
                     </Select>
                   </div>
-                  <div className="sm:col-span-2 space-y-1">
+                  <div className="space-y-1 sm:col-span-2">
                     <Label>Model (g)</Label>
                     <Input
                       type="number"
@@ -660,7 +684,7 @@ export function CalculatorWorkbench({
                       }
                     />
                   </div>
-                  <div className="sm:col-span-2 space-y-1">
+                  <div className="space-y-1 sm:col-span-2">
                     <Label>Purge (g)</Label>
                     <Input
                       type="number"
@@ -701,7 +725,7 @@ export function CalculatorWorkbench({
           </Card>
 
           {/* 2-5. İşletme & Hata Payı */}
-          <Card className="p-5 space-y-4">
+          <Card className="space-y-4 p-5">
             <h3 className="text-sm font-semibold text-zinc-100">
               2–5. Elektrik, Hata Payı & İşçilik
             </h3>
@@ -759,7 +783,7 @@ export function CalculatorWorkbench({
           </Card>
 
           {/* 6. Ek Donanım & Paketleme (BOM) */}
-          <Card className="p-5 space-y-4">
+          <Card className="space-y-4 p-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-sm font-semibold text-zinc-100">
                 6. Ek Donanım & Paketleme (BOM)
@@ -918,7 +942,7 @@ export function CalculatorWorkbench({
           </Card>
 
           {/* 7. Kâr Marjı, Komisyon & Vergi */}
-          <Card className="p-5 space-y-4">
+          <Card className="space-y-4 p-5">
             <h3 className="text-sm font-semibold text-zinc-100">
               7. Kâr Marjı, Pazaryeri Komisyonu & KDV
             </h3>
@@ -967,11 +991,65 @@ export function CalculatorWorkbench({
               Komisyon KDV dahil brüt satış tutarı üzerinden kesilir (Trendyol / Hepsiburada)
             </label>
           </Card>
+
+          {/* Toplu Üretim Ölçekleme Tablosu */}
+          {cogs.isPricingValid ? (
+            <Card className="p-5" data-testid="batch-pricing-card">
+              <div className="mb-3 flex items-center justify-between">
+                <h3 className="flex items-center gap-2 text-sm font-semibold text-zinc-100">
+                  <Layers className="h-4 w-4 text-amber-400" />
+                  Toplu Üretim (1 / 5 / 10 / 25 Adet) Kârlılık Simülatörü
+                </h3>
+                <Badge tone="cyan">Kurulum süresi adede bölünür</Badge>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="border-b border-zinc-800 text-zinc-400">
+                    <tr>
+                      <th className="py-2 pr-3">Adet</th>
+                      <th className="py-2 pr-3">Birim COGS</th>
+                      <th className="py-2 pr-3">Birim Satış</th>
+                      <th className="py-2 pr-3">Tasarruf</th>
+                      <th className="py-2 text-right">Toplam Net Kâr</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-zinc-800/70">
+                    {batchTiers.map((tier) => (
+                      <tr key={tier.quantity}>
+                        <td className="py-2.5 pr-3 font-semibold text-zinc-100">
+                          {tier.quantity} adet
+                        </td>
+                        <td className="py-2.5 pr-3 font-mono text-zinc-300">
+                          {formatCurrency(tier.unitCogs, cur)}
+                        </td>
+                        <td
+                          className="py-2.5 pr-3 font-mono font-semibold text-amber-300"
+                          data-testid={`batch-unit-price-${tier.quantity}`}
+                        >
+                          {formatCurrency(tier.unitGrossPrice, cur)}
+                        </td>
+                        <td className="py-2.5 pr-3">
+                          {tier.savingsPct > 0.05 ? (
+                            <Badge tone="emerald">-{formatPercent(tier.savingsPct)}</Badge>
+                          ) : (
+                            <span className="text-zinc-500">Baz</span>
+                          )}
+                        </td>
+                        <td className="py-2.5 text-right font-mono font-semibold text-emerald-400">
+                          {formatCurrency(tier.totalNetProfit, cur)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </Card>
+          ) : null}
         </div>
 
-        {/* Sağ Sütun: Canlı Sonuçlar & Recharts */}
+        {/* Sağ Sütun: Canlı Sonuçlar & Dinamik Recharts */}
         <div className="space-y-5 xl:col-span-5">
-          <div className="xl:sticky xl:top-20 space-y-5">
+          <div className="space-y-5 xl:sticky xl:top-20">
             {!cogs.isPricingValid ? (
               <Card
                 role="alert"
@@ -1109,90 +1187,23 @@ export function CalculatorWorkbench({
                   Baskıyı Başlat
                 </Button>
               </div>
+              {cogs.isPricingValid ? (
+                <Button
+                  variant="outline"
+                  className="mt-2 w-full"
+                  onClick={() => setQuoteModalOpen(true)}
+                >
+                  <FileText className="h-4 w-4" />
+                  Müşteri Teklifi Oluştur
+                </Button>
+              ) : null}
             </Card>
 
-            {cogsChartData.length > 0 ? (
-              <Card className="p-5">
-                <h3 className="mb-2 text-sm font-semibold text-zinc-100">COGS Dağılımı</h3>
-                <div className="h-52 w-full">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <PieChart>
-                      <Pie
-                        data={cogsChartData}
-                        dataKey="value"
-                        nameKey="name"
-                        innerRadius={52}
-                        outerRadius={78}
-                        paddingAngle={2}
-                      >
-                        {cogsChartData.map((entry, index) => (
-                          <Cell
-                            key={entry.name}
-                            fill={CHART_COLORS[index % CHART_COLORS.length]}
-                          />
-                        ))}
-                      </Pie>
-                      <Tooltip
-                        formatter={(value: number) => formatCurrency(value, cur)}
-                        contentStyle={{
-                          backgroundColor: '#18181b',
-                          borderColor: '#3f3f46',
-                          borderRadius: '0.5rem',
-                          color: '#fafafa',
-                        }}
-                      />
-                    </PieChart>
-                  </ResponsiveContainer>
-                </div>
-                <div className="mt-2 flex flex-wrap justify-center gap-3">
-                  {cogsChartData.map((entry, idx) => (
-                    <span
-                      key={entry.name}
-                      className="flex items-center gap-1.5 text-[11px] text-zinc-400"
-                    >
-                      <span
-                        className="h-2.5 w-2.5 rounded-full"
-                        style={{ backgroundColor: CHART_COLORS[idx % CHART_COLORS.length] }}
-                      />
-                      {entry.name}
-                    </span>
-                  ))}
-                </div>
-              </Card>
-            ) : null}
-
-            {retailChartData.length > 0 ? (
-              <Card className="p-5">
-                <h3 className="mb-2 text-sm font-semibold text-zinc-100">
-                  Satış Fiyatı Kırılımı
-                </h3>
-                <div className="h-44 w-full">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <BarChart
-                      data={retailChartData}
-                      margin={{ top: 8, right: 8, left: 0, bottom: 0 }}
-                    >
-                      <XAxis dataKey="name" stroke="#71717a" fontSize={11} />
-                      <YAxis stroke="#71717a" fontSize={11} />
-                      <Tooltip
-                        formatter={(value: number) => formatCurrency(value, cur)}
-                        contentStyle={{
-                          backgroundColor: '#18181b',
-                          borderColor: '#3f3f46',
-                          borderRadius: '0.5rem',
-                          color: '#fafafa',
-                        }}
-                      />
-                      <Bar dataKey="tutar" radius={[6, 6, 0, 0]}>
-                        {retailChartData.map((entry) => (
-                          <Cell key={entry.name} fill={entry.fill} />
-                        ))}
-                      </Bar>
-                    </BarChart>
-                  </ResponsiveContainer>
-                </div>
-              </Card>
-            ) : null}
+            <CalculatorCharts
+              cogsChartData={cogsChartData}
+              retailChartData={retailChartData}
+              currency={cur}
+            />
           </div>
         </div>
       </div>
@@ -1207,7 +1218,23 @@ export function CalculatorWorkbench({
         unitCogs={cogs.totalCogs}
         unitSalePrice={cogs.suggestedGrossPrice}
         filaments={jobFilaments}
-        onSubmit={onCreateJob}
+        onSubmit={async (input) => {
+          await onCreateJob(input);
+          toast({
+            title: 'Baskı kaydı oluşturuldu',
+            description: 'Bağlı makaralardan stok düşümü işlendi.',
+          });
+        }}
+      />
+
+      <QuoteModal
+        open={quoteModalOpen}
+        onClose={() => setQuoteModalOpen(false)}
+        projectName={projectName}
+        unitGrossPrice={cogs.suggestedGrossPrice}
+        vatPct={vatPct}
+        currency={cur}
+        materialsSummary={materialsSummary}
       />
     </div>
   );

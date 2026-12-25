@@ -4,10 +4,12 @@ import { useCallback, useEffect, useState } from 'react';
 import { useWorkspace } from '@/hooks/use-workspace';
 import type { PrinterDTO, SpoolDTO } from '@/lib/repository/types';
 import { VirtualAmsBoard } from '@/components/ams/virtual-ams-board';
+import { useToast } from '@/components/ui/toast-provider';
 import { Card } from '@/components/ui/primitives';
 
 export default function AmsPage() {
-  const { repo, refreshTrigger, notifyChanged } = useWorkspace();
+  const { toast } = useToast();
+  const { repo, isReady, refreshTrigger, notifyChanged } = useWorkspace();
   const [printers, setPrinters] = useState<PrinterDTO[]>([]);
   const [spools, setSpools] = useState<SpoolDTO[]>([]);
   const [loading, setLoading] = useState(true);
@@ -27,13 +29,18 @@ export default function AmsPage() {
   }, [repo]);
 
   useEffect(() => {
+    if (!isReady) return;
     void load();
-  }, [load, refreshTrigger]);
+  }, [isReady, load, refreshTrigger]);
 
   const handleAssign = async (slotId: string, spoolId: string | null) => {
     const updatedPrinters = await repo.assignAmsSlot(slotId, spoolId);
     setPrinters(updatedPrinters);
     notifyChanged();
+    toast({
+      title: spoolId ? 'Makara slota takıldı' : 'Slot boşaltıldı',
+      tone: 'success',
+    });
   };
 
   return (
