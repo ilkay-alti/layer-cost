@@ -1,8 +1,9 @@
 'use client';
 
-import { useState } from 'react';
-import { AlertTriangle, CheckCircle2, Clock, Play } from 'lucide-react';
-import type { CreatePrintJobInput, PrintJobStatus } from '@/lib/repository/types';
+import { useMemo, useState } from 'react';
+import { AlertTriangle, CheckCircle2, Clock, Play, Sparkles } from 'lucide-react';
+import type { CreatePrintJobInput, PrintJobStatus, SpoolDTO } from '@/lib/repository/types';
+import { checkJobFilamentAvailability } from '@/lib/production/mrp';
 import { formatGrams } from '@/lib/format';
 import { Button, Input, Label, Modal, Textarea } from '@/components/ui/primitives';
 
@@ -16,6 +17,7 @@ export function StartPrintJobDialog({
   unitCogs,
   unitSalePrice,
   filaments,
+  spools,
   onSubmit,
 }: {
   open: boolean;
@@ -27,6 +29,7 @@ export function StartPrintJobDialog({
   unitCogs: number;
   unitSalePrice: number;
   filaments: CreatePrintJobInput['filaments'];
+  spools?: SpoolDTO[];
   onSubmit: (input: CreatePrintJobInput) => Promise<void>;
 }) {
   const [title, setTitle] = useState(defaultTitle);
@@ -40,6 +43,11 @@ export function StartPrintJobDialog({
   const plannedTotal = filaments.reduce((sum, f) => sum + f.plannedGrams * quantity, 0);
   const factor = status === 'FAILED' ? failurePct / 100 : status === 'COMPLETED' ? 1 : 0;
   const estimatedDeduct = Math.round(plannedTotal * factor);
+
+  const mrpCheck = useMemo(
+    () => (spools ? checkJobFilamentAvailability(filaments, quantity, spools) : null),
+    [filaments, quantity, spools],
+  );
 
   const handleConfirm = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -180,6 +188,51 @@ export function StartPrintJobDialog({
             </span>
           </div>
         </div>
+
+        {mrpCheck?.hasShortage ? (
+          <div className="space-y-2 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-xs">
+            <p className="flex items-center gap-1.5 font-semibold text-amber-300">
+              <AlertTriangle className="h-4 w-4 shrink-0" />
+              Pre-Flight Stok Uyarısı (Yetersiz Filament)
+            </p>
+            <div className="space-y-1.5">
+              {mrpCheck.shortages.map((item) => (
+                <div
+                  key={item.spoolId}
+                  className="rounded-md border border-amber-500/20 bg-zinc-950/70 px-2.5 py-2"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="flex items-center gap-1.5 font-medium text-zinc-100">
+                      <span
+                        className="h-2.5 w-2.5 rounded-full border border-zinc-600"
+                        style={{ backgroundColor: item.colorHex }}
+                      />
+                      {item.spoolName}
+                    </span>
+                    <span className="font-mono text-red-300">
+                      Eksik: {formatGrams(item.deficitGrams)}
+                    </span>
+                  </div>
+                  <p className="mt-0.5 text-[11px] text-zinc-400">
+                    Gerekli: {formatGrams(item.requiredGrams)} · Mevcut:{' '}
+                    {formatGrams(item.availableGrams)}
+                  </p>
+                  {item.alternativeSpool ? (
+                    <p className="mt-1 flex items-center gap-1 text-[11px] text-emerald-300">
+                      <Sparkles className="h-3 w-3 shrink-0" />
+                      Önerilen alternatif: {item.alternativeSpool.brand}{' '}
+                      {item.alternativeSpool.name} (
+                      {formatGrams(item.alternativeSpool.remainingGrams)})
+                    </p>
+                  ) : null}
+                </div>
+              ))}
+            </div>
+            <p className="text-[11px] text-amber-200/80">
+              Uyarı engelleyici değildir; isterseniz yine de iş emrini açabilirsiniz.
+            </p>
+          </div>
+        ) : null}
 
         <div className="space-y-1">
           <Label htmlFor="jb-notes">Notlar (İsteğe Bağlı)</Label>

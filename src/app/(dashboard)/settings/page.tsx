@@ -1,21 +1,32 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
-import { CheckCircle2, Plus, Trash2 } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { CheckCircle2, Download, Plus, Trash2, Upload, Wrench } from 'lucide-react';
 import { useWorkspace } from '@/hooks/use-workspace';
 import { CURRENCY_CODES } from '@/lib/validators/schemas';
+import { computePrinterMaintenanceStats } from '@/lib/production/mrp';
 import { formatCurrency } from '@/lib/format';
-import type { PrinterDTO, UserSettingsDTO } from '@/lib/repository/types';
+import type { PrinterDTO, PrintJobDTO, UserSettingsDTO } from '@/lib/repository/types';
 import { useToast } from '@/components/ui/toast-provider';
 import { Badge, Button, Card, Input, Label, Modal, Select } from '@/components/ui/primitives';
 
 export default function SettingsPage() {
   const { toast } = useToast();
-  const { repo, isReady, refreshTrigger, notifyChanged } = useWorkspace();
+  const {
+    repo,
+    isDemo,
+    isReady,
+    refreshTrigger,
+    notifyChanged,
+    exportDemoJson,
+    importDemoJson,
+  } = useWorkspace();
   const [settings, setSettings] = useState<UserSettingsDTO | null>(null);
   const [printers, setPrinters] = useState<PrinterDTO[]>([]);
+  const [jobs, setJobs] = useState<PrintJobDTO[]>([]);
   const [savedBanner, setSavedBanner] = useState(false);
   const [printerModal, setPrinterModal] = useState(false);
+  const importInputRef = useRef<HTMLInputElement | null>(null);
 
   // Yeni yazıcı formu
   const [pName, setPName] = useState('');
@@ -28,10 +39,58 @@ export default function SettingsPage() {
   const [pAmsCount, setPAmsCount] = useState('1');
 
   const load = useCallback(async () => {
-    const [s, p] = await Promise.all([repo.getSettings(), repo.listPrinters()]);
+    const [s, p, j] = await Promise.all([
+      repo.getSettings(),
+      repo.listPrinters(),
+      repo.listJobs(),
+    ]);
     setSettings(s);
     setPrinters(p);
+    setJobs(j);
   }, [repo]);
+
+  const maintenanceByPrinter = useMemo(() => {
+    const stats = computePrinterMaintenanceStats(printers, jobs);
+    return new Map(stats.map((st) => [st.printerId, st]));
+  }, [printers, jobs]);
+
+  const handleExportDemoJson = () => {
+    const raw = exportDemoJson();
+    const blob = new Blob([raw], { type: 'application/json;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `layercost-demo-yedek-${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+    toast({
+      title: 'Demo yedeği indirildi',
+      description: 'Tüm demo çalışma alanınız JSON olarak dışa aktarıldı.',
+    });
+  };
+
+  const handleImportDemoFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const text = await file.text();
+      importDemoJson(text);
+      await load();
+      toast({
+        title: 'Yedek geri yüklendi',
+        description: `${file.name} başarıyla içe aktarıldı.`,
+      });
+    } catch (err) {
+      toast({
+        title: 'Yedek geri yüklenemedi',
+        description: err instanceof Error ? err.message : 'Dosya okunamadı.',
+        tone: 'error',
+      });
+    }
+  };
 
   useEffect(() => {
     if (!isReady) return;
@@ -315,11 +374,94 @@ export default function SettingsPage() {
                     </span>
                   </div>
                 </div>
+                {(() => {
+                  const st = maintenanceByPrinter.get(printer.id);
+                  if (!st) return null;
+                  return (
+                    <div className="mt-3 border-t border-zinc-800/80 pt-3">
+                      <div className="flex items-center justify-between text-[11px]">
+                        <span className="flex items-center gap-1 text-zinc-400">
+                          <Wrench className="h-3 w-3 text-cyan-400" />
+                          Çalışma:{' '}
+                          <strong className="font-mono text-zinc-200">
+                            {st.totalHours} sa
+                          </strong>
+                          <span className="text-zinc-500">(Ömür %{st.lifespanUsedPct})</span>
+                        </span>
+                        <Badge
+                          tone={
+                            st.health === 'OVERDUE'
+                              ? 'red'
+                              : st.health === 'SOON'
+                                ? 'amber'
+                                : 'emerald'
+                          }
+                          className="text-[10px]"
+                        >
+                          {st.health === 'OVERDUE'
+                            ? 'Bakım Zamanı'
+                            : st.health === 'SOON'
+                              ? `Bakıma ${st.hoursUntilMaintenance} sa`
+                              : `Sonraki bakım ${st.hoursUntilMaintenance} sa`}
+                        </Badge>
+                      </div>
+                      <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-zinc-800">
+                        <div
+                          className={`h-full rounded-full ${
+                            st.health === 'OVERDUE'
+                              ? 'bg-red-500'
+                              : st.health === 'SOON'
+                                ? 'bg-amber-400'
+                                : 'bg-emerald-500'
+                          }`}
+                          style={{ width: `${Math.max(4, st.cycleProgressPct)}%` }}
+                        />
+                      </div>
+                    </div>
+                  );
+                })()}
               </div>
             );
           })}
         </div>
       </Card>
+
+      {isDemo ? (
+        <Card className="border-amber-500/25 bg-amber-500/5 p-6">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <h2 className="text-base font-semibold text-zinc-100">
+                Demo Veri Yedekleme & Geri Yükleme (JSON)
+              </h2>
+              <p className="mt-1 text-xs text-zinc-400">
+                Tarayıcıdaki demo makara, proje, baskı ve bayi verilerinizi JSON olarak dışa
+                aktarın veya başka bir cihaza aktarın.
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Button variant="secondary" size="sm" onClick={handleExportDemoJson}>
+                <Download className="h-4 w-4" />
+                JSON Yedek İndir
+              </Button>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => importInputRef.current?.click()}
+              >
+                <Upload className="h-4 w-4" />
+                JSON Yedek Geri Yükle
+              </Button>
+              <input
+                ref={importInputRef}
+                type="file"
+                accept="application/json,.json"
+                className="hidden"
+                onChange={handleImportDemoFile}
+              />
+            </div>
+          </div>
+        </Card>
+      ) : null}
 
       <Modal
         open={printerModal}

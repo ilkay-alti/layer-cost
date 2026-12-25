@@ -7,6 +7,15 @@ export const metadata: Metadata = {
   title: 'LayerCost — 3D Baskı Stok ve Maliyet Yönetimi',
   description:
     'Bambu Studio ve OrcaSlicer .3mf/.gcode dosyalarından tarayıcı içi 7 kalemli üretim maliyeti, kâr/satış fiyatı ve Sanal AMS stok yönetimi.',
+  icons: {
+    icon: '/icon.svg',
+    apple: '/icon.svg',
+  },
+  appleWebApp: {
+    capable: true,
+    title: 'LayerCost',
+    statusBarStyle: 'black-translucent',
+  },
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

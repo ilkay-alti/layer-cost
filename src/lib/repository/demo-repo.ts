@@ -11,6 +11,7 @@ import type {
   CreateProjectInput,
   CreateSpoolInput,
   CreateSupplyInput,
+  FinanceDatasetDTO,
   PartnerDeliveryDTO,
   PartnerDetailDTO,
   PartQrPayloadDTO,
@@ -56,6 +57,8 @@ export function computeSpoolStatus(
 
 export interface DemoWorkspaceRepository extends WorkspaceRepository {
   resetDemo(): void;
+  exportDemoJson(): string;
+  importDemoJson(rawJson: string): void;
 }
 
 export function createDemoRepository(): DemoWorkspaceRepository {
@@ -196,6 +199,51 @@ export function createDemoRepository(): DemoWorkspaceRepository {
     resetDemo(): void {
       const seed = createDemoSeed();
       commit(seed);
+    },
+
+    exportDemoJson(): string {
+      return JSON.stringify(read(), null, 2);
+    },
+
+    importDemoJson(rawJson: string): void {
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(rawJson);
+      } catch {
+        throw new Error('Geçersiz JSON dosyası. Lütfen geçerli bir LayerCost yedeği seçin.');
+      }
+
+      if (!parsed || typeof parsed !== 'object') {
+        throw new Error('Yedek dosyası LayerCost formatıyla uyumlu değil.');
+      }
+
+      const candidate = parsed as Record<string, unknown>;
+      const requiredArrays = [
+        'printers',
+        'spools',
+        'transactions',
+        'supplies',
+        'projects',
+        'jobs',
+        'productStockTxs',
+        'partners',
+        'partnerStocks',
+        'partnerDeliveries',
+        'partnerSales',
+        'partnerPayments',
+      ];
+
+      const hasSettings =
+        Boolean(candidate.settings) &&
+        typeof candidate.settings === 'object' &&
+        typeof (candidate.settings as Record<string, unknown>).currency === 'string';
+
+      const arraysValid = requiredArrays.every((key) => Array.isArray(candidate[key]));
+      if (!hasSettings || !arraysValid) {
+        throw new Error('Yedek dosyası eksik veya LayerCost şemasıyla uyumlu değil.');
+      }
+
+      commit(structuredClone(candidate as unknown as WorkspaceSnapshot));
     },
 
     async getSettings(): Promise<UserSettingsDTO> {
@@ -1367,6 +1415,26 @@ export function createDemoRepository(): DemoWorkspaceRepository {
       });
       commit(snap);
       return this.getPartnerDetail(partnerId);
+    },
+
+    async getFinanceData(): Promise<FinanceDatasetDTO> {
+      const snap = read();
+      const partners = await this.listPartners();
+      const partnerMap = new Map(snap.partners.map((p) => [p.id, p.name]));
+      const deliveries = snap.partnerDeliveries.map((d) => ({
+        ...d,
+        partnerName: d.partnerName ?? partnerMap.get(d.partnerId),
+      }));
+      return structuredClone({
+        settings: snap.settings,
+        jobs: snap.jobs,
+        projects: snap.projects,
+        partners,
+        deliveries,
+        partnerSales: snap.partnerSales,
+        partnerPayments: snap.partnerPayments,
+        spools: snap.spools,
+      });
     },
   };
 }

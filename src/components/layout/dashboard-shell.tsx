@@ -15,15 +15,20 @@ import {
   LogOut,
   Menu,
   Package,
+  QrCode,
   RotateCcw,
+  Search,
   Settings,
   Store,
+  TrendingUp,
   Truck,
   X,
 } from 'lucide-react';
 import { useWorkspace } from '@/hooks/use-workspace';
 import { cn } from '@/lib/utils';
 import { Badge, Button } from '@/components/ui/primitives';
+import { CommandPalette } from '@/components/layout/command-palette';
+import { QrScannerModal } from '@/components/layout/qr-scanner-modal';
 
 interface NavGroup {
   heading: string;
@@ -38,7 +43,10 @@ interface NavGroup {
 const NAV_GROUPS: NavGroup[] = [
   {
     heading: 'Genel Bakış',
-    items: [{ href: '/dashboard', label: 'Kontrol Paneli', icon: LayoutDashboard }],
+    items: [
+      { href: '/dashboard', label: 'Kontrol Paneli', icon: LayoutDashboard },
+      { href: '/finance', label: 'Finans & Kâr-Zarar', icon: TrendingUp },
+    ],
   },
   {
     heading: '1. Üretim',
@@ -73,6 +81,8 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const { isDemo, lowStockCount, resetDemoData, exitDemoMode } = useWorkspace();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [qrOpen, setQrOpen] = useState(false);
 
   const handleExitDemo = () => {
     exitDemoMode();
@@ -206,9 +216,38 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
               <Menu className="h-5 w-5" />
             </Button>
             <span className="text-sm font-semibold text-zinc-200 lg:hidden">LayerCost</span>
+            <button
+              type="button"
+              onClick={() => setPaletteOpen(true)}
+              className="hidden items-center gap-2 rounded-lg border border-zinc-800 bg-zinc-900/80 px-3 py-1.5 text-xs text-zinc-400 transition-colors hover:border-zinc-700 hover:text-zinc-100 sm:flex"
+            >
+              <Search className="h-3.5 w-3.5" />
+              <span>Parça, makara, bayi veya QR ara...</span>
+              <kbd className="rounded border border-zinc-700 bg-zinc-950 px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">
+                Ctrl K
+              </kbd>
+            </button>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2 sm:gap-3">
+            <Button
+              variant="ghost"
+              size="icon"
+              className="sm:hidden"
+              onClick={() => setPaletteOpen(true)}
+              aria-label="Hızlı arama"
+            >
+              <Search className="h-4 w-4" />
+            </Button>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => setQrOpen(true)}
+              title="Kamera veya kod ile QR tara"
+            >
+              <QrCode className="h-3.5 w-3.5 text-amber-400" />
+              <span className="hidden sm:inline">QR Tara</span>
+            </Button>
             {isDemo ? (
               <>
                 <Badge tone="amber">Demo Modu</Badge>
@@ -226,6 +265,9 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
 
         <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 lg:px-8">{children}</main>
       </div>
+
+      <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} />
+      <QrScannerModal open={qrOpen} onClose={() => setQrOpen(false)} />
     </div>
   );
 }

@@ -3,6 +3,7 @@ import {
   buildJobsCsv,
   buildPartnerDeliveriesCsv,
   buildPartnersCsv,
+  buildPnlCsv,
   buildSpoolsCsv,
   escapeCsvCell,
 } from './csv';
@@ -111,5 +112,30 @@ describe('Excel uyumlu CSV dışa aktarma (UTF-8 BOM ve güvenlik)', () => {
     expect(deliveriesCsv.startsWith('\uFEFF')).toBe(true);
     expect(deliveriesCsv).toContain('"\'=tehlikeli"');
     expect(deliveriesCsv).toContain('Masa Organizeri');
+
+    const pnlCsv = buildPnlCsv(
+      {
+        range: '30d',
+        directPrintRevenue: 2000,
+        partnerRevenue: 1500,
+        totalRevenue: 3500,
+        productionCogs: 1200,
+        failureWasteLoss: 150,
+        netProfit: 2150,
+        netMarginPct: 61.4,
+        totalCollectedCash: 1000,
+        totalPendingReceivable: 500,
+        inventoryAssetValue: 3000,
+        completedJobCount: 4,
+        failedJobCount: 1,
+        failureRatePct: 20,
+        topProjects: [],
+        topPartners: [],
+      },
+      'TRY',
+    );
+    expect(pnlCsv.startsWith('\uFEFF')).toBe(true);
+    expect(pnlCsv).toContain('Başarısız Baskı Fire Zararı');
+    expect(pnlCsv).toContain('2150');
   });
 });

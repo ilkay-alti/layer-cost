@@ -6,6 +6,7 @@ const { auth } = NextAuth(authConfig);
 
 const PROTECTED_PREFIXES = [
   '/dashboard',
+  '/finance',
   '/calculator',
   '/production',
   '/projects',
@@ -46,6 +47,7 @@ export default auth((req) => {
 export const config = {
   matcher: [
     '/dashboard/:path*',
+    '/finance/:path*',
     '/calculator/:path*',
     '/production/:path*',
     '/projects/:path*',

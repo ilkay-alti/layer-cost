@@ -289,6 +289,7 @@ export default function ProjectsPage() {
           unitCogs={printTarget.calculatedCogs}
           unitSalePrice={printTarget.suggestedRetailPrice}
           filaments={buildJobFilaments(printTarget)}
+          spools={spools}
           onSubmit={async (input) => {
             await repo.createJob(input);
             notifyChanged();

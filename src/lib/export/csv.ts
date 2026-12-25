@@ -1,4 +1,5 @@
 import type { CurrencyCode } from '@/lib/format';
+import type { FinancialPnlSummary } from '@/lib/finance/pnl';
 import type {
   PartnerDeliveryDTO,
   PartnerType,
@@ -204,6 +205,30 @@ export function buildPartnerDeliveriesCsv(
     }
   }
 
+  return buildCsvDocument(headers, rows);
+}
+
+export function buildPnlCsv(pnl: FinancialPnlSummary, currency: CurrencyCode): string {
+  const headers = ['Kalem', `Tutar (${currency})`, 'Not'];
+  const rows: Array<Array<string | number>> = [
+    [
+      'Doğrudan Baskı Geliri',
+      pnl.directPrintRevenue,
+      `${pnl.completedJobCount} tamamlanan baskı`,
+    ],
+    ['Bayi / Konsinye Geliri', pnl.partnerRevenue, `${pnl.topPartners.length} satış noktası`],
+    ['Toplam Brüt Gelir', pnl.totalRevenue, `Dönem: ${pnl.range}`],
+    ['Üretim Maliyeti (COGS)', -pnl.productionCogs, 'Gerçekleşen üretim maliyeti'],
+    [
+      'Başarısız Baskı Fire Zararı',
+      -pnl.failureWasteLoss,
+      `${pnl.failedJobCount} hatalı baskı (%${pnl.failureRatePct})`,
+    ],
+    ['Net Kâr', pnl.netProfit, `Net Marj: %${pnl.netMarginPct}`],
+    ['Tahsil Edilen Nakit (Bayiler)', pnl.totalCollectedCash, 'Dönem tahsilatları'],
+    ['Bekleyen Bayi Alacağı', pnl.totalPendingReceivable, 'Güncel açık bakiye'],
+    ['Filament Stok Varlık Değeri', pnl.inventoryAssetValue, 'Aktif makaralar'],
+  ];
   return buildCsvDocument(headers, rows);
 }
 

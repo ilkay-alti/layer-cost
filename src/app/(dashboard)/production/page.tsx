@@ -10,9 +10,15 @@ import {
   Play,
   Plus,
   QrCode,
+  Sparkles,
+  Wrench,
   XCircle,
 } from 'lucide-react';
 import { useWorkspace } from '@/hooks/use-workspace';
+import {
+  computeAggregateMrpShortages,
+  computePrinterMaintenanceStats,
+} from '@/lib/production/mrp';
 import { formatDuration, formatGrams } from '@/lib/format';
 import type {
   CreatePrintJobInput,
@@ -79,6 +85,14 @@ export default function ProductionPipelinePage() {
 
   const projectById = useMemo(() => new Map(projects.map((p) => [p.id, p])), [projects]);
   const printerById = useMemo(() => new Map(printers.map((p) => [p.id, p])), [printers]);
+  const mrpShortages = useMemo(
+    () => computeAggregateMrpShortages(jobs, spools),
+    [jobs, spools],
+  );
+  const maintenanceStats = useMemo(
+    () => computePrinterMaintenanceStats(printers, jobs),
+    [printers, jobs],
+  );
 
   const runTransition = async (
     job: PrintJobDTO,
@@ -305,6 +319,125 @@ export default function ProductionPipelinePage() {
         </Card>
       </div>
 
+      {/* Pre-Flight MRP & Yazıcı Bakım Saati Şeridi */}
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Card
+          className={`p-4 ${
+            mrpShortages.length > 0 ? 'border-amber-500/40 bg-amber-500/5' : 'border-zinc-800'
+          }`}
+        >
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-zinc-200">
+              <AlertTriangle
+                className={`h-4 w-4 ${
+                  mrpShortages.length > 0 ? 'text-amber-400' : 'text-emerald-400'
+                }`}
+              />
+              Pre-Flight MRP (Aktif İşler Stok Kontrolü)
+            </h2>
+            <Link href="/spools" className="text-[11px] text-amber-400 hover:underline">
+              Makaralara Git
+            </Link>
+          </div>
+          {mrpShortages.length === 0 ? (
+            <p className="mt-2.5 flex items-center gap-1.5 text-xs text-emerald-400">
+              <CheckCircle2 className="h-3.5 w-3.5" />
+              Sırada ve baskıda olan işler için bağlı makara stoğu yeterli.
+            </p>
+          ) : (
+            <div className="mt-3 space-y-2">
+              {mrpShortages.map((item) => (
+                <div
+                  key={item.spoolId}
+                  className="rounded-lg border border-amber-500/25 bg-zinc-950/70 px-3 py-2 text-xs"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="flex items-center gap-2 font-medium text-zinc-100">
+                      <span
+                        className="h-2.5 w-2.5 rounded-full border border-zinc-600"
+                        style={{ backgroundColor: item.colorHex }}
+                      />
+                      {item.spoolName}
+                      <span className="text-[11px] text-zinc-500">({item.jobCount} iş)</span>
+                    </span>
+                    <Badge tone="red">-{formatGrams(item.deficitGrams)} eksik</Badge>
+                  </div>
+                  <p className="mt-1 text-[11px] text-zinc-400">
+                    Toplam İhtiyaç: {formatGrams(item.requiredGrams)} · Kalan:{' '}
+                    {formatGrams(item.availableGrams)}
+                  </p>
+                  {item.alternativeSpool ? (
+                    <p className="mt-1 flex items-center gap-1 text-[11px] text-emerald-300">
+                      <Sparkles className="h-3 w-3" />
+                      Alternatif: {item.alternativeSpool.brand} {item.alternativeSpool.name} (
+                      {formatGrams(item.alternativeSpool.remainingGrams)})
+                    </p>
+                  ) : null}
+                </div>
+              ))}
+            </div>
+          )}
+        </Card>
+
+        <Card className="p-4">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-zinc-200">
+              <Wrench className="h-4 w-4 text-cyan-400" />
+              Yazıcı Çalışma Saati & Bakım Durumu
+            </h2>
+            <Link href="/settings" className="text-[11px] text-zinc-400 hover:text-zinc-200">
+              Filo Ayarları
+            </Link>
+          </div>
+          {maintenanceStats.length === 0 ? (
+            <p className="mt-2.5 text-xs text-zinc-500">Tanımlı yazıcı bulunamadı.</p>
+          ) : (
+            <div className="mt-3 space-y-2.5">
+              {maintenanceStats.map((st) => (
+                <div key={st.printerId} className="space-y-1">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-medium text-zinc-200">{st.printerName}</span>
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono text-[11px] text-zinc-400">
+                        {st.totalHours} sa ({st.hoursUntilMaintenance} sa kaldı)
+                      </span>
+                      <Badge
+                        tone={
+                          st.health === 'OVERDUE'
+                            ? 'red'
+                            : st.health === 'SOON'
+                              ? 'amber'
+                              : 'emerald'
+                        }
+                        className="text-[10px]"
+                      >
+                        {st.health === 'OVERDUE'
+                          ? 'Bakım Zamanı'
+                          : st.health === 'SOON'
+                            ? 'Yaklaşıyor'
+                            : 'Sağlıklı'}
+                      </Badge>
+                    </div>
+                  </div>
+                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-zinc-800">
+                    <div
+                      className={`h-full rounded-full ${
+                        st.health === 'OVERDUE'
+                          ? 'bg-red-500'
+                          : st.health === 'SOON'
+                            ? 'bg-amber-400'
+                            : 'bg-emerald-500'
+                      }`}
+                      style={{ width: `${Math.max(4, st.cycleProgressPct)}%` }}
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </Card>
+      </div>
+
       {loading ? (
         <div className="grid gap-4 lg:grid-cols-4">
           {[1, 2, 3, 4].map((i) => (
@@ -424,6 +557,7 @@ export default function ProductionPipelinePage() {
           unitCogs={startDialogProject.calculatedCogs}
           unitSalePrice={startDialogProject.suggestedRetailPrice}
           filaments={buildJobFilaments(startDialogProject)}
+          spools={spools}
           onSubmit={async (input) => {
             await repo.createJob(input);
             notifyChanged();

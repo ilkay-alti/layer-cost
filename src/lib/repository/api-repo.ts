@@ -8,6 +8,7 @@ import type {
   CreateProjectInput,
   CreateSpoolInput,
   CreateSupplyInput,
+  FinanceDatasetDTO,
   PartnerDeliveryDTO,
   PartnerDetailDTO,
   PartQrPayloadDTO,
@@ -207,5 +208,7 @@ export function createApiRepository(): WorkspaceRepository {
         method: 'POST',
         body: JSON.stringify(input),
       }),
+
+    getFinanceData: () => apiFetch<FinanceDatasetDTO>('/api/finance'),
   };
 }

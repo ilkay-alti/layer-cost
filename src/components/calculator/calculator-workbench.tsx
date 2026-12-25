@@ -1218,6 +1218,7 @@ export function CalculatorWorkbench({
         unitCogs={cogs.totalCogs}
         unitSalePrice={cogs.suggestedGrossPrice}
         filaments={jobFilaments}
+        spools={spools}
         onSubmit={async (input) => {
           await onCreateJob(input);
           toast({

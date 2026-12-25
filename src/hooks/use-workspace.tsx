@@ -37,6 +37,8 @@ interface WorkspaceContextValue {
   notifyChanged: () => void;
   setLowStockCount: (count: number) => void;
   resetDemoData: () => void;
+  exportDemoJson: () => string;
+  importDemoJson: (rawJson: string) => void;
   enterDemoMode: () => void;
   exitDemoMode: () => void;
 }
@@ -73,6 +75,16 @@ export function WorkspaceProvider({
     demoRepo.resetDemo();
     notifyChanged();
   }, [demoRepo, notifyChanged]);
+
+  const exportDemoJson = useCallback(() => demoRepo.exportDemoJson(), [demoRepo]);
+
+  const importDemoJson = useCallback(
+    (rawJson: string) => {
+      demoRepo.importDemoJson(rawJson);
+      notifyChanged();
+    },
+    [demoRepo, notifyChanged],
+  );
 
   const enterDemoMode = useCallback(() => {
     enableDemoModeCookie();
@@ -120,6 +132,8 @@ export function WorkspaceProvider({
       notifyChanged,
       setLowStockCount,
       resetDemoData,
+      exportDemoJson,
+      importDemoJson,
       enterDemoMode,
       exitDemoMode,
     }),
@@ -131,6 +145,8 @@ export function WorkspaceProvider({
       refreshTrigger,
       notifyChanged,
       resetDemoData,
+      exportDemoJson,
+      importDemoJson,
       enterDemoMode,
       exitDemoMode,
     ],

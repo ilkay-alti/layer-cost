@@ -220,4 +220,37 @@ describe('DemoLocalRepository (İzole Demo Modu ve Muhasebe Kuralları)', () => 
     expect(detail.partner.summary.totalCollected).toBe(700);
     expect(detail.partner.summary.pendingReceivable).toBe(500);
   });
+
+  it('demo JSON yedekleme/geri yükleme tüm durumu korur ve bozuk JSON reddedilir', async () => {
+    const repo = createDemoRepository();
+    const customSpool = await repo.createSpool({
+      brand: 'YedekMarka',
+      name: 'Yedek Test Makara',
+      material: 'PETG',
+      colorHex: '#10B981',
+      initialWeightGrams: 1000,
+      remainingGrams: 777,
+      purchasePrice: 650,
+    });
+
+    const exported = repo.exportDemoJson();
+    repo.resetDemo();
+    const afterReset = await repo.listSpools();
+    expect(afterReset.some((s) => s.id === customSpool.id)).toBe(false);
+
+    // Bozuk JSON ve eksik şema mevcut durumu bozmamalı
+    expect(() => repo.importDemoJson('{bozuk json')).toThrow(/Geçersiz JSON/i);
+    expect(() =>
+      repo.importDemoJson(JSON.stringify({ settings: { currency: 'TRY' } })),
+    ).toThrow(/eksik|uyumlu değil/i);
+
+    repo.importDemoJson(exported);
+    const restored = await repo.listSpools();
+    const found = restored.find((s) => s.id === customSpool.id);
+    expect(found?.remainingGrams).toBe(777);
+
+    const finance = await repo.getFinanceData();
+    expect(finance.spools.some((s) => s.id === customSpool.id)).toBe(true);
+    expect(finance.partners.length).toBeGreaterThan(0);
+  });
 });

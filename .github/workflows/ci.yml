@@ -1,0 +1,54 @@
+name: LayerCost CI
+
+on:
+  push:
+    branches: [master, main]
+  pull_request:
+    branches: [master, main]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Tip, Lint, Format, Test ve Build
+    runs-on: ubuntu-latest
+
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/layercost?schema=public
+      AUTH_SECRET: ci-placeholder-auth-secret-layercost-32-chars
+      NEXT_TELEMETRY_DISABLED: '1'
+
+    steps:
+      - name: Depoyu indir
+        uses: actions/checkout@v4
+
+      - name: Node.js 22 kur
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Bağımlılıkları yükle
+        run: npm ci
+
+      - name: Prisma şema doğrulama ve istemci üretimi
+        run: |
+          npm run prisma:validate
+          npm run prisma:generate
+
+      - name: TypeScript tip kontrolü
+        run: npm run typecheck
+
+      - name: ESLint kontrolü (0 uyarı)
+        run: npm run lint
+
+      - name: Prettier format kontrolü
+        run: npm run format:check
+
+      - name: Vitest birim ve arayüz testleri
+        run: npm run test
+
+      - name: Next.js üretim derlemesi
+        run: npm run build
