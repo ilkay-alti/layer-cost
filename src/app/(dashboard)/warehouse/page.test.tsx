@@ -58,5 +58,10 @@ describe('WarehouseHubPage (Operasyonel Depo Merkezi)', () => {
     await waitFor(() => {
       expect(screen.getByTestId('spool-grams-spool-pla-charcoal').textContent).toContain('715');
     });
+
+    // Kritik makaralar için Filament Tedarik & Sipariş Listesi görünmeli
+    expect(screen.getByTestId('reorder-plan-card')).toHaveTextContent(
+      /Filament Tedarik & Sipariş Listesi/i,
+    );
   });
 });

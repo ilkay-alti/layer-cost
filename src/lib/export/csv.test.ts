@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
+  buildAllDeliveriesCsv,
   buildJobsCsv,
   buildPartnerDeliveriesCsv,
   buildPartnersCsv,
   buildPnlCsv,
+  buildReorderCsv,
   buildSpoolsCsv,
   escapeCsvCell,
 } from './csv';
@@ -137,5 +139,68 @@ describe('Excel uyumlu CSV dışa aktarma (UTF-8 BOM ve güvenlik)', () => {
     expect(pnlCsv.startsWith('\uFEFF')).toBe(true);
     expect(pnlCsv).toContain('Başarısız Baskı Fire Zararı');
     expect(pnlCsv).toContain('2150');
+
+    const allDelCsv = buildAllDeliveriesCsv(
+      [
+        {
+          id: 'del-9',
+          partnerId: 'p1',
+          partnerName: 'Moda Atölye',
+          status: 'IN_TRANSIT',
+          deliveryDate: '2026-12-21T08:00:00.000Z',
+          dispatchedAt: '2026-12-21T09:00:00.000Z',
+          deliveredAt: null,
+          trackingCode: 'YK-9988',
+          recipientName: null,
+          billingMode: 'CONSIGNMENT',
+          totalAgreedAmount: 1800,
+          notes: '+formula',
+          createdAt: '2026-12-21T08:00:00.000Z',
+          items: [
+            {
+              id: 'i1',
+              projectId: 'proj-1',
+              projectNameSnapshot: 'Organizer',
+              quantity: 3,
+              shelfPrice: 750,
+              commissionPct: 20,
+              agreedUnitPrice: 600,
+              unitCogsSnapshot: 265,
+            },
+          ],
+        },
+      ],
+      'TRY',
+    );
+    expect(allDelCsv.startsWith('\uFEFF')).toBe(true);
+    expect(allDelCsv).toContain('Yolda / Kargoda');
+    expect(allDelCsv).toContain('YK-9988');
+    expect(allDelCsv).toContain('"\'+formula"');
+
+    const reorderCsv = buildReorderCsv(
+      {
+        items: [
+          {
+            spoolId: 's1',
+            brand: 'eSUN',
+            name: 'PLA+ Amber',
+            material: 'PLA',
+            colorHex: '#F59E0B',
+            remainingGrams: 110,
+            activeMrpDeficitGrams: 400,
+            recommendedSpools: 1,
+            estimatedUnitCost: 640,
+            estimatedLineTotal: 640,
+            reason: 'MRP_SHORTAGE',
+          },
+        ],
+        totalSpoolsToOrder: 1,
+        estimatedTotalCost: 640,
+      },
+      'TRY',
+    );
+    expect(reorderCsv.startsWith('\uFEFF')).toBe(true);
+    expect(reorderCsv).toContain('Aktif İş MRP Eksiği');
+    expect(reorderCsv).toContain('640');
   });
 });

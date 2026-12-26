@@ -2,8 +2,18 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { CheckCircle2, Package, Plus, Printer, Send, Truck, XCircle } from 'lucide-react';
+import {
+  CheckCircle2,
+  Download,
+  Package,
+  Plus,
+  Printer,
+  Send,
+  Truck,
+  XCircle,
+} from 'lucide-react';
 import { useWorkspace } from '@/hooks/use-workspace';
+import { buildAllDeliveriesCsv, downloadCsv } from '@/lib/export/csv';
 import { formatCurrency, formatDateTime } from '@/lib/format';
 import { computeAgreedUnitPrice } from '@/lib/services/production-partner-service';
 import type {
@@ -226,7 +236,7 @@ export default function DeliveriesPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <Badge tone="cyan">Aşama 3 · Teslimat & Sevkiyat</Badge>
+          <Badge tone="cyan">Aşama 3 · Dağıtım & Sevkiyat</Badge>
           <h1 className="mt-1.5 text-2xl font-bold tracking-tight text-zinc-50">
             Teslimatlar & Kargo Hattı
           </h1>
@@ -235,16 +245,33 @@ export default function DeliveriesPage() {
             stoğu otomatik güncellenir.
           </p>
         </div>
-        <Button
-          disabled={partners.length === 0 || projects.length === 0}
-          onClick={() => {
-            setFormError(null);
-            setCreateOpen(true);
-          }}
-        >
-          <Plus className="h-4 w-4" />
-          Yeni Sevkiyat Oluştur
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button
+            variant="outline"
+            disabled={filtered.length === 0}
+            onClick={() => {
+              const csv = buildAllDeliveriesCsv(filtered, cur);
+              downloadCsv('layercost-sevkiyatlar.csv', csv);
+              toast({
+                title: 'Sevkiyat CSV indirildi',
+                description: `${filtered.length} sevkiyat kaydı dışa aktarıldı.`,
+              });
+            }}
+          >
+            <Download className="h-4 w-4" />
+            CSV İndir
+          </Button>
+          <Button
+            disabled={partners.length === 0 || projects.length === 0}
+            onClick={() => {
+              setFormError(null);
+              setCreateOpen(true);
+            }}
+          >
+            <Plus className="h-4 w-4" />
+            Yeni Sevkiyat Oluştur
+          </Button>
+        </div>
       </div>
 
       {/* Aşama KPI Kartları */}

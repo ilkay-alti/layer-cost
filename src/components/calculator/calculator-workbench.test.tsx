@@ -54,6 +54,12 @@ describe('CalculatorWorkbench bileşeni', () => {
     const unitPrice25 = screen.getByTestId('batch-unit-price-25').textContent;
     expect(unitPrice25).not.toBe(unitPrice1);
 
+    // Çok kanallı fiyatlama matrisi 4 kanalı da göstermeli
+    const channelCard = screen.getByTestId('channel-pricing-card');
+    expect(channelCard).toHaveTextContent(/Doğrudan Satış/i);
+    expect(channelCard).toHaveTextContent(/Trendyol \/ HB/i);
+    expect(channelCard).toHaveTextContent(/Konsinye \/ Bayi/i);
+
     // Müşteri Teklifi modalı iç maliyeti (COGS) gizler
     await user.click(screen.getByRole('button', { name: /Müşteri Teklifi Oluştur/i }));
     const quotePreview = await screen.findByTestId('quote-preview');

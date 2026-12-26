@@ -1,25 +1,34 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import {
   AlertTriangle,
   ArrowRight,
   Box,
+  Copy,
   Disc3,
+  Download,
+  Factory,
   Minus,
   Package,
   Plus,
   QrCode,
   Search,
   ShoppingBag,
+  ShoppingCart,
   Wallet,
   Warehouse,
 } from 'lucide-react';
 import { useWorkspace } from '@/hooks/use-workspace';
+import { buildReorderCsv, downloadCsv } from '@/lib/export/csv';
+import { computeSpoolReorderPlan, formatReorderShoppingText } from '@/lib/warehouse/reorder';
 import { computeWarehouseSummary } from '@/lib/warehouse/summary';
 import { formatCurrency, formatGrams } from '@/lib/format';
 import type {
+  CreatePrintJobInput,
+  PrintJobDTO,
   ProjectDTO,
   SpoolDTO,
   SupplyItemDTO,
@@ -36,6 +45,11 @@ import {
   ProgressBar,
 } from '@/components/ui/primitives';
 
+const StartPrintJobDialog = dynamic(
+  () => import('@/components/jobs/start-print-job-dialog').then((m) => m.StartPrintJobDialog),
+  { ssr: false },
+);
+
 type WarehouseTab = 'ALL' | 'FINISHED' | 'RAW';
 
 export default function WarehouseHubPage() {
@@ -45,10 +59,12 @@ export default function WarehouseHubPage() {
   const [projects, setProjects] = useState<ProjectDTO[]>([]);
   const [spools, setSpools] = useState<SpoolDTO[]>([]);
   const [supplies, setSupplies] = useState<SupplyItemDTO[]>([]);
+  const [jobs, setJobs] = useState<PrintJobDTO[]>([]);
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState<WarehouseTab>('ALL');
   const [search, setSearch] = useState('');
   const [busyKey, setBusyKey] = useState<string | null>(null);
+  const [reorderProject, setReorderProject] = useState<ProjectDTO | null>(null);
 
   // Doğrudan satış modalı
   const [saleTarget, setSaleTarget] = useState<ProjectDTO | null>(null);
@@ -71,6 +87,7 @@ export default function WarehouseHubPage() {
       setProjects(dash.projects);
       setSpools(dash.spools);
       setSupplies(dash.supplies);
+      setJobs(dash.jobs);
     } finally {
       setLoading(false);
     }
@@ -85,6 +102,40 @@ export default function WarehouseHubPage() {
     () => computeWarehouseSummary({ projects, spools, supplies }),
     [projects, spools, supplies],
   );
+
+  const reorderPlan = useMemo(() => computeSpoolReorderPlan(spools, jobs), [spools, jobs]);
+
+  const buildJobFilaments = (project: ProjectDTO): CreatePrintJobInput['filaments'] =>
+    project.filaments.map((f) => {
+      const linked = f.spoolId ? spools.find((s) => s.id === f.spoolId) : undefined;
+      const pricePerKg =
+        linked && linked.initialWeightGrams > 0
+          ? (linked.purchasePrice / linked.initialWeightGrams) * 1000
+          : f.fallbackPricePerKg;
+      return {
+        spoolId: f.spoolId,
+        spoolNameSnapshot: linked ? linked.name : `${f.material} (${f.colorHex})`,
+        plannedGrams: f.modelGrams + f.flushGrams,
+        unitCostPerGram: Number((pricePerKg / 1000).toFixed(5)),
+      };
+    });
+
+  const handleCopyReorderList = async () => {
+    const text = formatReorderShoppingText(reorderPlan, cur);
+    try {
+      await navigator.clipboard.writeText(text);
+      toast({
+        title: 'Tedarik listesi kopyalandı',
+        description: `${reorderPlan.totalSpoolsToOrder} makaralık sipariş özeti panoya alındı.`,
+      });
+    } catch {
+      toast({
+        title: 'Pano erişimi engellendi',
+        description: 'Tedarik CSV indirme seçeneğini kullanabilirsiniz.',
+        tone: 'error',
+      });
+    }
+  };
 
   const query = search.trim().toLowerCase();
 
@@ -321,6 +372,84 @@ export default function WarehouseHubPage() {
         </Card>
       </div>
 
+      {/* Hammadde Tedarik / Sipariş Listesi (MRP + Kritik Stok) */}
+      {reorderPlan.items.length > 0 ? (
+        <Card
+          data-testid="reorder-plan-card"
+          className="border-amber-500/35 bg-amber-500/5 p-5"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="flex items-center gap-2 text-sm font-semibold text-amber-200">
+                <ShoppingCart className="h-4 w-4 text-amber-400" />
+                Filament Tedarik & Sipariş Listesi ({reorderPlan.totalSpoolsToOrder} makara)
+              </h2>
+              <p className="mt-0.5 text-xs text-amber-200/75">
+                Kritik stok ve aktif üretim MRP eksiğine göre önerilen alım bütçesi:{' '}
+                <strong className="font-mono text-amber-300">
+                  {formatCurrency(reorderPlan.estimatedTotalCost, cur)}
+                </strong>
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => void handleCopyReorderList()}
+              >
+                <Copy className="h-3.5 w-3.5" />
+                Listeyi Kopyala
+              </Button>
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => {
+                  const csv = buildReorderCsv(reorderPlan, cur);
+                  downloadCsv('layercost-tedarik-listesi.csv', csv);
+                  toast({ title: 'Tedarik CSV indirildi' });
+                }}
+              >
+                <Download className="h-3.5 w-3.5" />
+                Tedarik CSV
+              </Button>
+            </div>
+          </div>
+
+          <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            {reorderPlan.items.map((item) => (
+              <div
+                key={item.spoolId}
+                className="flex items-center justify-between gap-2 rounded-lg border border-amber-500/20 bg-zinc-950/70 px-3 py-2 text-xs"
+              >
+                <div className="min-w-0">
+                  <p className="flex items-center gap-1.5 truncate font-medium text-zinc-100">
+                    <span
+                      className="h-2.5 w-2.5 shrink-0 rounded-full border border-zinc-600"
+                      style={{ backgroundColor: item.colorHex }}
+                    />
+                    {item.brand} {item.name}
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-zinc-400">
+                    Kalan: {formatGrams(item.remainingGrams)}
+                    {item.activeMrpDeficitGrams > 0
+                      ? ` · MRP eksiği: ${formatGrams(item.activeMrpDeficitGrams)}`
+                      : ''}
+                  </p>
+                </div>
+                <div className="shrink-0 text-right">
+                  <Badge tone={item.reason === 'MRP_SHORTAGE' ? 'red' : 'amber'}>
+                    +{item.recommendedSpools} makara
+                  </Badge>
+                  <p className="mt-0.5 font-mono text-[11px] text-zinc-300">
+                    {formatCurrency(item.estimatedLineTotal, cur)}
+                  </p>
+                </div>
+              </div>
+            ))}
+          </div>
+        </Card>
+      ) : null}
+
       {/* Sekme + Arama Çubuğu */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex rounded-lg border border-zinc-800 bg-zinc-900/80 p-1">
@@ -448,6 +577,18 @@ export default function WarehouseHubPage() {
                         <ShoppingBag className="h-3.5 w-3.5 text-emerald-400" />
                         Satış
                       </Button>
+
+                      {isLow ? (
+                        <Button
+                          size="sm"
+                          variant="primary"
+                          aria-label={`${project.name} için üretim emri aç`}
+                          onClick={() => setReorderProject(project)}
+                        >
+                          <Factory className="h-3.5 w-3.5" />
+                          Üret (+{Math.max(1, project.minStockQty - project.warehouseStockQty)})
+                        </Button>
+                      ) : null}
 
                       <Link href={`/p/${encodeURIComponent(project.qrToken)}`}>
                         <Button size="icon" variant="ghost" title="Parça QR Ekranı">
@@ -671,6 +812,35 @@ export default function WarehouseHubPage() {
           </form>
         ) : null}
       </Modal>
+      {/* Depo -> Üretim Kapalı Döngü İş Emri Modalı */}
+      {reorderProject ? (
+        <StartPrintJobDialog
+          open={Boolean(reorderProject)}
+          onClose={() => setReorderProject(null)}
+          defaultTitle={`${reorderProject.name} (Stok Tamamlama)`}
+          defaultQuantity={Math.max(
+            1,
+            reorderProject.minStockQty - reorderProject.warehouseStockQty,
+          )}
+          defaultStatus="QUEUED"
+          projectId={reorderProject.id}
+          printerId={reorderProject.printerId}
+          printTimeSeconds={reorderProject.printTimeSeconds}
+          unitCogs={reorderProject.calculatedCogs}
+          unitSalePrice={reorderProject.suggestedRetailPrice}
+          filaments={buildJobFilaments(reorderProject)}
+          spools={spools}
+          onSubmit={async (input) => {
+            await repo.createJob(input);
+            notifyChanged();
+            toast({
+              title: 'Stok tamamlama üretim emri açıldı',
+              description: `${input.title} (${input.quantity} adet) Üretim Hattına eklendi.`,
+            });
+            await load();
+          }}
+        />
+      ) : null}
     </div>
   );
 }

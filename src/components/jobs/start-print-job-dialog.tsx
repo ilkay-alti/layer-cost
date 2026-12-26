@@ -11,6 +11,8 @@ export function StartPrintJobDialog({
   open,
   onClose,
   defaultTitle,
+  defaultQuantity = 1,
+  defaultStatus = 'COMPLETED',
   projectId,
   printerId,
   printTimeSeconds,
@@ -23,6 +25,8 @@ export function StartPrintJobDialog({
   open: boolean;
   onClose: () => void;
   defaultTitle: string;
+  defaultQuantity?: number;
+  defaultStatus?: PrintJobStatus;
   projectId?: string | null;
   printerId?: string | null;
   printTimeSeconds: number;
@@ -33,8 +37,8 @@ export function StartPrintJobDialog({
   onSubmit: (input: CreatePrintJobInput) => Promise<void>;
 }) {
   const [title, setTitle] = useState(defaultTitle);
-  const [status, setStatus] = useState<PrintJobStatus>('COMPLETED');
-  const [quantity, setQuantity] = useState(1);
+  const [status, setStatus] = useState<PrintJobStatus>(defaultStatus);
+  const [quantity, setQuantity] = useState(Math.max(1, defaultQuantity));
   const [failurePct, setFailurePct] = useState(40);
   const [notes, setNotes] = useState('');
   const [busy, setBusy] = useState(false);

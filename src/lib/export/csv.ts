@@ -1,6 +1,8 @@
 import type { CurrencyCode } from '@/lib/format';
 import type { FinancialPnlSummary } from '@/lib/finance/pnl';
+import type { SpoolReorderPlan } from '@/lib/warehouse/reorder';
 import type {
+  DeliveryStatus,
   PartnerDeliveryDTO,
   PartnerType,
   PrintJobDTO,
@@ -204,6 +206,82 @@ export function buildPartnerDeliveriesCsv(
       ]);
     }
   }
+
+  return buildCsvDocument(headers, rows);
+}
+
+const DELIVERY_STATUS_TR: Record<DeliveryStatus, string> = {
+  PREPARING: 'Hazırlanıyor',
+  IN_TRANSIT: 'Yolda / Kargoda',
+  DELIVERED: 'Teslim Edildi',
+  CANCELLED: 'İptal Edildi',
+};
+
+export function buildAllDeliveriesCsv(
+  deliveries: PartnerDeliveryDTO[],
+  currency: CurrencyCode,
+): string {
+  const headers = [
+    'Sevkiyat ID',
+    'Satış Noktası',
+    'Durum',
+    'Model',
+    'Sevkiyat Tarihi',
+    'Kargo Takip No',
+    'Teslim Alan',
+    'Ürün Kalemleri',
+    'Toplam Adet',
+    `Toplam Tutar (${currency})`,
+    'Notlar',
+  ];
+
+  const rows = deliveries.map((d) => [
+    d.id,
+    d.partnerName ?? d.partnerId,
+    DELIVERY_STATUS_TR[d.status],
+    PARTNER_TYPE_TR[d.billingMode],
+    d.deliveryDate,
+    d.trackingCode ?? '',
+    d.recipientName ?? '',
+    d.items.map((i) => `${i.projectNameSnapshot} x${i.quantity}`).join(', '),
+    d.items.reduce((sum, i) => sum + i.quantity, 0),
+    d.totalAgreedAmount,
+    d.notes ?? '',
+  ]);
+
+  return buildCsvDocument(headers, rows);
+}
+
+export function buildReorderCsv(plan: SpoolReorderPlan, currency: CurrencyCode): string {
+  const reasonTr = {
+    MRP_SHORTAGE: 'Aktif İş MRP Eksiği',
+    EMPTY: 'Tükendi',
+    LOW_STOCK: 'Kritik Stok',
+  };
+
+  const headers = [
+    'Marka',
+    'Makara Adı',
+    'Materyal',
+    'Sebep',
+    'Kalan (g)',
+    'MRP Eksiği (g)',
+    'Önerilen Sipariş (Makara)',
+    `Birim Fiyat (${currency})`,
+    `Tahmini Tutar (${currency})`,
+  ];
+
+  const rows = plan.items.map((item) => [
+    item.brand,
+    item.name,
+    item.material,
+    reasonTr[item.reason],
+    item.remainingGrams,
+    item.activeMrpDeficitGrams,
+    item.recommendedSpools,
+    item.estimatedUnitCost,
+    item.estimatedLineTotal,
+  ]);
 
   return buildCsvDocument(headers, rows);
 }

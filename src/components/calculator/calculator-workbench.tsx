@@ -15,6 +15,7 @@ import {
   Upload,
 } from 'lucide-react';
 import { calculateBatchTiers } from '@/lib/costing/batch';
+import { calculateChannelPricing } from '@/lib/costing/channels';
 import { calculateCogs, type CogsInput } from '@/lib/costing/engine';
 import { formatCurrency, formatDuration, formatGrams, formatPercent } from '@/lib/format';
 import { matchFilamentToSpool } from '@/lib/slicer/color-match';
@@ -318,6 +319,16 @@ export function CalculatorWorkbench({
   );
 
   const cogs = useMemo(() => calculateCogs(cogsInput), [cogsInput]);
+
+  const channelPricing = useMemo(
+    () =>
+      calculateChannelPricing({
+        totalCogs: cogs.totalCogs,
+        targetProfitMarginPct: targetMarginPct,
+        vatPct,
+      }),
+    [cogs.totalCogs, targetMarginPct, vatPct],
+  );
   const batchTiers = useMemo(() => calculateBatchTiers(cogsInput, [1, 5, 10, 25]), [cogsInput]);
 
   const cogsChartData = [
@@ -1201,6 +1212,46 @@ export function CalculatorWorkbench({
                   Müşteri Teklifi Oluştur
                 </Button>
               ) : null}
+            </Card>
+
+            <Card data-testid="channel-pricing-card" className="p-5">
+              <div className="mb-3 flex items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-sm font-semibold text-zinc-100">
+                    Çok Kanallı Satış Fiyatı Karşılaştırması
+                  </h2>
+                  <p className="text-[11px] text-zinc-500">
+                    Aynı %{targetMarginPct} hedef net kâr marjını koruyan kanal fiyatları
+                  </p>
+                </div>
+              </div>
+              <div className="space-y-2">
+                {channelPricing.map((row) => (
+                  <div
+                    key={row.id}
+                    className="flex items-center justify-between gap-2 rounded-lg border border-zinc-800/90 bg-zinc-950/60 px-3 py-2 text-xs"
+                  >
+                    <div className="min-w-0">
+                      <p className="font-medium text-zinc-100">{row.label}</p>
+                      <p className="truncate text-[10px] text-zinc-500">{row.subtitle}</p>
+                    </div>
+                    {row.isValid ? (
+                      <div className="shrink-0 text-right">
+                        <p className="font-mono font-bold text-amber-300">
+                          {formatCurrency(row.suggestedGrossPrice, cur)}
+                        </p>
+                        <p className="font-mono text-[10px] text-emerald-400">
+                          +{formatCurrency(row.netProfit, cur)} kâr
+                        </p>
+                      </div>
+                    ) : (
+                      <Badge tone="red" className="text-[10px]">
+                        Marj aşımı
+                      </Badge>
+                    )}
+                  </div>
+                ))}
+              </div>
             </Card>
 
             <CalculatorCharts

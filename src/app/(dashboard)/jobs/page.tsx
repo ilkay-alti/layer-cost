@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import {
   AlertTriangle,
@@ -9,6 +9,7 @@ import {
   History,
   Play,
   RotateCcw,
+  Search,
   XCircle,
 } from 'lucide-react';
 import { useWorkspace } from '@/hooks/use-workspace';
@@ -20,7 +21,15 @@ import type {
   UserSettingsDTO,
 } from '@/lib/repository/types';
 import { useToast } from '@/components/ui/toast-provider';
-import { Badge, Button, Card, EmptyState, Label, Modal } from '@/components/ui/primitives';
+import {
+  Badge,
+  Button,
+  Card,
+  EmptyState,
+  Input,
+  Label,
+  Modal,
+} from '@/components/ui/primitives';
 
 const STATUS_META: Record<
   PrintJobDTO['status'],
@@ -44,6 +53,8 @@ export default function JobsPage() {
 
   const [failTarget, setFailTarget] = useState<PrintJobDTO | null>(null);
   const [failPct, setFailPct] = useState(40);
+  const [statusFilter, setStatusFilter] = useState<'ALL' | PrintJobDTO['status']>('ALL');
+  const [search, setSearch] = useState('');
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -100,6 +111,16 @@ export default function JobsPage() {
 
   const cur = settings?.currency ?? 'TRY';
 
+  const filteredJobs = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return jobs.filter((job) => {
+      if (statusFilter !== 'ALL' && job.status !== statusFilter) return false;
+      if (!q) return true;
+      const spoolNames = job.spoolUsages.map((u) => u.spoolNameSnapshot).join(' ');
+      return `${job.title} ${spoolNames} ${job.notes ?? ''}`.toLowerCase().includes(q);
+    });
+  }, [jobs, statusFilter, search]);
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -115,13 +136,13 @@ export default function JobsPage() {
         <div className="flex flex-wrap gap-2">
           <Button
             variant="outline"
-            disabled={jobs.length === 0}
+            disabled={filteredJobs.length === 0}
             onClick={() => {
-              const csv = buildJobsCsv(jobs, cur);
+              const csv = buildJobsCsv(filteredJobs, cur);
               downloadCsv('layercost-baski-gecmisi.csv', csv);
               toast({
                 title: 'CSV indirildi',
-                description: `${jobs.length} baskı kaydı Excel uyumlu olarak dışa aktarıldı.`,
+                description: `${filteredJobs.length} baskı kaydı Excel uyumlu olarak dışa aktarıldı.`,
               });
             }}
           >
@@ -131,6 +152,44 @@ export default function JobsPage() {
           <Link href="/calculator">
             <Button>Yeni Baskı Kaydet</Button>
           </Link>
+        </div>
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap rounded-lg border border-zinc-800 bg-zinc-900/80 p-1">
+          {(
+            [
+              ['ALL', `Tümü (${jobs.length})`],
+              ['PRINTING', 'Baskıda'],
+              ['QUEUED', 'Sırada'],
+              ['COMPLETED', 'Tamamlandı'],
+              ['FAILED', 'Başarısız'],
+              ['CANCELLED', 'İptal'],
+            ] as Array<['ALL' | PrintJobDTO['status'], string]>
+          ).map(([val, label]) => (
+            <button
+              key={val}
+              type="button"
+              onClick={() => setStatusFilter(val)}
+              className={`rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors ${
+                statusFilter === val
+                  ? 'bg-amber-500 text-zinc-950'
+                  : 'text-zinc-400 hover:text-zinc-100'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
+        <div className="relative w-full sm:w-72">
+          <Search className="pointer-events-none absolute top-2.5 left-3 h-4 w-4 text-zinc-500" />
+          <Input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Baskı başlığı, makara veya not ara..."
+            className="pl-9 text-xs"
+          />
         </div>
       </div>
 
@@ -164,127 +223,135 @@ export default function JobsPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-zinc-800/70">
-                {jobs.map((job) => {
-                  const meta = STATUS_META[job.status];
-                  const isActive = job.status === 'QUEUED' || job.status === 'PRINTING';
-                  return (
-                    <tr key={job.id} className="hover:bg-zinc-900/40">
-                      <td className="px-4 py-3">
-                        <p className="font-medium text-zinc-100">{job.title}</p>
-                        <p className="text-xs text-zinc-500">
-                          {formatDateTime(job.createdAt)} · {job.quantity} adet
-                          {job.productStockAdded > 0 && !job.revertedAt
-                            ? ` · +${job.productStockAdded} mamul stok`
-                            : ''}
-                          {job.spoolUsages.length > 0
-                            ? ` · ${job.spoolUsages.map((u) => u.spoolNameSnapshot).join(', ')}`
-                            : ''}
-                        </p>
-                      </td>
-                      <td className="px-4 py-3">
-                        <div className="flex flex-wrap gap-1">
-                          <Badge tone={meta.tone}>
-                            {meta.label}
-                            {job.status === 'FAILED' && job.failureCompletionPct
-                              ? ` (%${job.failureCompletionPct})`
+                {filteredJobs.length === 0 ? (
+                  <tr>
+                    <td colSpan={7} className="px-4 py-10 text-center text-xs text-zinc-500">
+                      Seçili filtreye uygun baskı kaydı bulunamadı.
+                    </td>
+                  </tr>
+                ) : (
+                  filteredJobs.map((job) => {
+                    const meta = STATUS_META[job.status];
+                    const isActive = job.status === 'QUEUED' || job.status === 'PRINTING';
+                    return (
+                      <tr key={job.id} className="hover:bg-zinc-900/40">
+                        <td className="px-4 py-3">
+                          <p className="font-medium text-zinc-100">{job.title}</p>
+                          <p className="text-xs text-zinc-500">
+                            {formatDateTime(job.createdAt)} · {job.quantity} adet
+                            {job.productStockAdded > 0 && !job.revertedAt
+                              ? ` · +${job.productStockAdded} mamul stok`
                               : ''}
-                          </Badge>
-                          {job.revertedAt ? <Badge tone="cyan">Geri Alındı</Badge> : null}
-                        </div>
-                      </td>
-                      <td className="whitespace-nowrap px-4 py-3 font-mono text-xs text-zinc-300">
-                        {formatDuration(job.actualPrintTimeSeconds)}
-                      </td>
-                      <td className="whitespace-nowrap px-4 py-3 font-mono text-xs text-zinc-200">
-                        {formatGrams(job.totalDeductedGrams)}
-                      </td>
-                      <td className="whitespace-nowrap px-4 py-3 font-mono text-xs text-zinc-200">
-                        {formatCurrency(job.realizedCogs, cur)}
-                      </td>
-                      <td className="whitespace-nowrap px-4 py-3 font-mono text-xs text-emerald-400">
-                        {job.salePrice !== null ? formatCurrency(job.salePrice, cur) : '—'}
-                      </td>
-                      <td className="px-4 py-3 text-right">
-                        {isActive ? (
-                          <div className="flex justify-end gap-1.5">
-                            {job.status === 'QUEUED' ? (
+                            {job.spoolUsages.length > 0
+                              ? ` · ${job.spoolUsages.map((u) => u.spoolNameSnapshot).join(', ')}`
+                              : ''}
+                          </p>
+                        </td>
+                        <td className="px-4 py-3">
+                          <div className="flex flex-wrap gap-1">
+                            <Badge tone={meta.tone}>
+                              {meta.label}
+                              {job.status === 'FAILED' && job.failureCompletionPct
+                                ? ` (%${job.failureCompletionPct})`
+                                : ''}
+                            </Badge>
+                            {job.revertedAt ? <Badge tone="cyan">Geri Alındı</Badge> : null}
+                          </div>
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-3 font-mono text-xs text-zinc-300">
+                          {formatDuration(job.actualPrintTimeSeconds)}
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-3 font-mono text-xs text-zinc-200">
+                          {formatGrams(job.totalDeductedGrams)}
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-3 font-mono text-xs text-zinc-200">
+                          {formatCurrency(job.realizedCogs, cur)}
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-3 font-mono text-xs text-emerald-400">
+                          {job.salePrice !== null ? formatCurrency(job.salePrice, cur) : '—'}
+                        </td>
+                        <td className="px-4 py-3 text-right">
+                          {isActive ? (
+                            <div className="flex justify-end gap-1.5">
+                              {job.status === 'QUEUED' ? (
+                                <Button
+                                  size="sm"
+                                  variant="secondary"
+                                  disabled={busyId === job.id}
+                                  onClick={() =>
+                                    void handleTransition(
+                                      job,
+                                      { nextStatus: 'PRINTING' },
+                                      'Baskı başlatıldı',
+                                    )
+                                  }
+                                >
+                                  <Play className="h-3.5 w-3.5" />
+                                  Başlat
+                                </Button>
+                              ) : null}
                               <Button
                                 size="sm"
-                                variant="secondary"
+                                variant="success"
                                 disabled={busyId === job.id}
                                 onClick={() =>
                                   void handleTransition(
                                     job,
-                                    { nextStatus: 'PRINTING' },
-                                    'Baskı başlatıldı',
+                                    { nextStatus: 'COMPLETED' },
+                                    'Baskı tamamlandı ve mamul stoğa eklendi',
                                   )
                                 }
                               >
-                                <Play className="h-3.5 w-3.5" />
-                                Başlat
+                                <CheckCircle2 className="h-3.5 w-3.5" />
+                                Tamamla
                               </Button>
-                            ) : null}
+                              <Button
+                                size="sm"
+                                variant="danger"
+                                disabled={busyId === job.id}
+                                onClick={() => {
+                                  setFailTarget(job);
+                                  setFailPct(40);
+                                }}
+                              >
+                                <AlertTriangle className="h-3.5 w-3.5" />
+                                Hata
+                              </Button>
+                              <Button
+                                size="icon"
+                                variant="ghost"
+                                disabled={busyId === job.id}
+                                onClick={() =>
+                                  void handleTransition(
+                                    job,
+                                    { nextStatus: 'CANCELLED' },
+                                    'Baskı iptal edildi',
+                                  )
+                                }
+                                title="İptal Et"
+                              >
+                                <XCircle className="h-4 w-4 text-zinc-400 hover:text-red-400" />
+                              </Button>
+                            </div>
+                          ) : (job.stockDeducted || job.productStockAdded > 0) &&
+                            !job.revertedAt ? (
                             <Button
                               size="sm"
-                              variant="success"
+                              variant="secondary"
                               disabled={busyId === job.id}
-                              onClick={() =>
-                                void handleTransition(
-                                  job,
-                                  { nextStatus: 'COMPLETED' },
-                                  'Baskı tamamlandı ve mamul stoğa eklendi',
-                                )
-                              }
+                              onClick={() => void handleRevert(job.id)}
                             >
-                              <CheckCircle2 className="h-3.5 w-3.5" />
-                              Tamamla
+                              <RotateCcw className="h-3.5 w-3.5" />
+                              Geri Al
                             </Button>
-                            <Button
-                              size="sm"
-                              variant="danger"
-                              disabled={busyId === job.id}
-                              onClick={() => {
-                                setFailTarget(job);
-                                setFailPct(40);
-                              }}
-                            >
-                              <AlertTriangle className="h-3.5 w-3.5" />
-                              Hata
-                            </Button>
-                            <Button
-                              size="icon"
-                              variant="ghost"
-                              disabled={busyId === job.id}
-                              onClick={() =>
-                                void handleTransition(
-                                  job,
-                                  { nextStatus: 'CANCELLED' },
-                                  'Baskı iptal edildi',
-                                )
-                              }
-                              title="İptal Et"
-                            >
-                              <XCircle className="h-4 w-4 text-zinc-400 hover:text-red-400" />
-                            </Button>
-                          </div>
-                        ) : (job.stockDeducted || job.productStockAdded > 0) &&
-                          !job.revertedAt ? (
-                          <Button
-                            size="sm"
-                            variant="secondary"
-                            disabled={busyId === job.id}
-                            onClick={() => void handleRevert(job.id)}
-                          >
-                            <RotateCcw className="h-3.5 w-3.5" />
-                            Geri Al
-                          </Button>
-                        ) : (
-                          <span className="text-xs text-zinc-500">—</span>
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })}
+                          ) : (
+                            <span className="text-xs text-zinc-500">—</span>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
               </tbody>
             </table>
           </div>
