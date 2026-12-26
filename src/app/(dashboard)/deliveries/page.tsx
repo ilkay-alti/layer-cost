@@ -85,6 +85,15 @@ export default function DeliveriesPage() {
   // Yazdırılabilir İrsaliye
   const [printSlip, setPrintSlip] = useState<PartnerDeliveryDTO | null>(null);
   const defaultsInitializedRef = useRef(false);
+  const printTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (printTimerRef.current) {
+        clearTimeout(printTimerRef.current);
+      }
+    };
+  }, []);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -396,7 +405,10 @@ export default function DeliveriesPage() {
                       variant="ghost"
                       onClick={() => {
                         setPrintSlip(del);
-                        setTimeout(() => window.print(), 100);
+                        if (printTimerRef.current) clearTimeout(printTimerRef.current);
+                        printTimerRef.current = setTimeout(() => {
+                          if (typeof window !== 'undefined') window.print();
+                        }, 100);
                       }}
                       title="İrsaliye Yazdır"
                     >
