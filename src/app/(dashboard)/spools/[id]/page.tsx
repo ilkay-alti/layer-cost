@@ -1,14 +1,19 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { Archive, ArrowLeft, QrCode, Scale, Smartphone } from 'lucide-react';
 import { useWorkspace } from '@/hooks/use-workspace';
 import { formatCurrency, formatDateTime, formatGrams } from '@/lib/format';
 import type { SpoolDTO, SpoolTransactionDTO, UserSettingsDTO } from '@/lib/repository/types';
-import { QrLabelDialog } from '@/components/spools/qr-label-dialog';
 import { Badge, Button, Card, Input, Label, ProgressBar } from '@/components/ui/primitives';
+
+const QrLabelDialog = dynamic(
+  () => import('@/components/spools/qr-label-dialog').then((m) => m.QrLabelDialog),
+  { ssr: false },
+);
 
 const TX_LABELS: Record<SpoolTransactionDTO['type'], string> = {
   INITIAL: 'İlk Kayıt',
@@ -289,7 +294,9 @@ export default function SpoolDetailPage() {
         )}
       </Card>
 
-      <QrLabelDialog spools={[spool]} open={qrOpen} onClose={() => setQrOpen(false)} />
+      {qrOpen ? (
+        <QrLabelDialog spools={[spool]} open={qrOpen} onClose={() => setQrOpen(false)} />
+      ) : null}
     </div>
   );
 }

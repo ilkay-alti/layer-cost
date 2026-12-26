@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Box, Calculator, Copy, Play, Plus, QrCode, Smartphone, Trash2 } from 'lucide-react';
@@ -12,10 +13,18 @@ import type {
   SpoolDTO,
   UserSettingsDTO,
 } from '@/lib/repository/types';
-import { StartPrintJobDialog } from '@/components/jobs/start-print-job-dialog';
-import { PartQrLabelDialog } from '@/components/projects/part-qr-label-dialog';
 import { useToast } from '@/components/ui/toast-provider';
 import { Badge, Button, Card, EmptyState } from '@/components/ui/primitives';
+
+const StartPrintJobDialog = dynamic(
+  () => import('@/components/jobs/start-print-job-dialog').then((m) => m.StartPrintJobDialog),
+  { ssr: false },
+);
+
+const PartQrLabelDialog = dynamic(
+  () => import('@/components/projects/part-qr-label-dialog').then((m) => m.PartQrLabelDialog),
+  { ssr: false },
+);
 
 export default function ProjectsPage() {
   const router = useRouter();
@@ -302,11 +311,13 @@ export default function ProjectsPage() {
         />
       ) : null}
 
-      <PartQrLabelDialog
-        projects={qrProjects}
-        open={qrProjects.length > 0}
-        onClose={() => setQrProjects([])}
-      />
+      {qrProjects.length > 0 ? (
+        <PartQrLabelDialog
+          projects={qrProjects}
+          open={qrProjects.length > 0}
+          onClose={() => setQrProjects([])}
+        />
+      ) : null}
     </div>
   );
 }

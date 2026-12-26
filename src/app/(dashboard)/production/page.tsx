@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import {
   AlertTriangle,
@@ -28,9 +29,13 @@ import type {
   SpoolDTO,
   TransitionPrintJobInput,
 } from '@/lib/repository/types';
-import { StartPrintJobDialog } from '@/components/jobs/start-print-job-dialog';
 import { useToast } from '@/components/ui/toast-provider';
 import { Badge, Button, Card, Label, Modal, Select } from '@/components/ui/primitives';
+
+const StartPrintJobDialog = dynamic(
+  () => import('@/components/jobs/start-print-job-dialog').then((m) => m.StartPrintJobDialog),
+  { ssr: false },
+);
 
 export default function ProductionPipelinePage() {
   const { toast } = useToast();

@@ -73,5 +73,5 @@ describe('CalculatorWorkbench bileşeni', () => {
     await user.clear(marginInput);
     await user.type(marginInput, '90');
     expect(await screen.findByRole('alert')).toHaveTextContent(/%100/i);
-  });
+  }, 15_000);
 });

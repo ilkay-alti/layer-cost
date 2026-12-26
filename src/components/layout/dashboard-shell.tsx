@@ -1,6 +1,7 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
@@ -22,13 +23,22 @@ import {
   Store,
   TrendingUp,
   Truck,
+  Warehouse,
   X,
 } from 'lucide-react';
 import { useWorkspace } from '@/hooks/use-workspace';
 import { cn } from '@/lib/utils';
 import { Badge, Button } from '@/components/ui/primitives';
-import { CommandPalette } from '@/components/layout/command-palette';
-import { QrScannerModal } from '@/components/layout/qr-scanner-modal';
+
+const CommandPalette = dynamic(
+  () => import('@/components/layout/command-palette').then((m) => m.CommandPalette),
+  { ssr: false },
+);
+
+const QrScannerModal = dynamic(
+  () => import('@/components/layout/qr-scanner-modal').then((m) => m.QrScannerModal),
+  { ssr: false },
+);
 
 interface NavGroup {
   heading: string;
@@ -53,26 +63,29 @@ const NAV_GROUPS: NavGroup[] = [
     items: [
       { href: '/production', label: 'Üretim Hattı', icon: Factory },
       { href: '/calculator', label: 'Maliyet Hesaplayıcı', icon: Calculator },
-      { href: '/projects', label: 'Parçalar & Mamul Stok', icon: FolderKanban },
+      { href: '/ams', label: 'Sanal AMS', icon: Layers },
       { href: '/jobs', label: 'Baskı Kayıtları', icon: History },
     ],
   },
   {
-    heading: '2. Dağıtım & Kanallar',
-    items: [{ href: '/partners', label: 'Satış Noktaları (Bayi)', icon: Store }],
-  },
-  {
-    heading: '3. Teslimat & Sevkiyat',
-    items: [{ href: '/deliveries', label: 'Teslimatlar & Kargo', icon: Truck }],
-  },
-  {
-    heading: '4. Hammadde & Atölye',
+    heading: '2. Depo',
     items: [
+      { href: '/warehouse', label: 'Depo Merkezi', icon: Warehouse },
+      { href: '/projects', label: 'Parçalar & Mamul Stok', icon: FolderKanban },
       { href: '/spools', label: 'Makara Stoğu', icon: Disc3, showLowStock: true },
-      { href: '/ams', label: 'Sanal AMS', icon: Layers },
       { href: '/supplies', label: 'Donanım / BOM', icon: Package },
-      { href: '/settings', label: 'Ayarlar', icon: Settings },
     ],
+  },
+  {
+    heading: '3. Dağıtım',
+    items: [
+      { href: '/partners', label: 'Satış Noktaları (Bayi)', icon: Store },
+      { href: '/deliveries', label: 'Teslimatlar & Kargo', icon: Truck },
+    ],
+  },
+  {
+    heading: 'Sistem',
+    items: [{ href: '/settings', label: 'Ayarlar', icon: Settings }],
   },
 ];
 
@@ -83,6 +96,17 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [qrOpen, setQrOpen] = useState(false);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setPaletteOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   const handleExitDemo = () => {
     exitDemoMode();
@@ -141,7 +165,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
             <Link href="/dashboard" className="text-base font-bold tracking-tight text-zinc-50">
               LayerCost
             </Link>
-            <p className="text-[11px] text-zinc-500">Üretim · Dağıtım · Teslimat</p>
+            <p className="text-[11px] text-zinc-500">Üretim · Depo · Dağıtım</p>
           </div>
         </div>
         <div className="flex-1 overflow-y-auto">{renderNav()}</div>
@@ -266,8 +290,8 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
         <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 lg:px-8">{children}</main>
       </div>
 
-      <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} />
-      <QrScannerModal open={qrOpen} onClose={() => setQrOpen(false)} />
+      {paletteOpen ? <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} /> : null}
+      {qrOpen ? <QrScannerModal open={qrOpen} onClose={() => setQrOpen(false)} /> : null}
     </div>
   );
 }

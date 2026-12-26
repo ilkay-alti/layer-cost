@@ -500,6 +500,17 @@ export interface RecordPartnerPaymentInput {
   note?: string | null;
 }
 
+export interface DashboardDatasetDTO {
+  settings: UserSettingsDTO;
+  spools: SpoolDTO[];
+  printers: PrinterDTO[];
+  jobs: PrintJobDTO[];
+  projects: ProjectDTO[];
+  partners: SalesPartnerDTO[];
+  deliveries: PartnerDeliveryDTO[];
+  supplies: SupplyItemDTO[];
+}
+
 export interface FinanceDatasetDTO {
   settings: UserSettingsDTO;
   jobs: PrintJobDTO[];
@@ -610,5 +621,6 @@ export interface WorkspaceRepository {
     input: RecordPartnerPaymentInput,
   ): Promise<PartnerDetailDTO>;
 
+  getDashboardData(): Promise<DashboardDatasetDTO>;
   getFinanceData(): Promise<FinanceDatasetDTO>;
 }

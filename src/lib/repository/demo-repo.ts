@@ -11,6 +11,7 @@ import type {
   CreateProjectInput,
   CreateSpoolInput,
   CreateSupplyInput,
+  DashboardDatasetDTO,
   FinanceDatasetDTO,
   PartnerDeliveryDTO,
   PartnerDetailDTO,
@@ -375,7 +376,7 @@ export function createDemoRepository(): DemoWorkspaceRepository {
     },
 
     async listSpools(): Promise<SpoolDTO[]> {
-      return structuredClone(read().spools);
+      return read().spools.map((s) => ({ ...s }));
     },
 
     async getSpoolDetail(id: string) {
@@ -534,7 +535,7 @@ export function createDemoRepository(): DemoWorkspaceRepository {
     },
 
     async listSupplies(): Promise<SupplyItemDTO[]> {
-      return structuredClone(read().supplies);
+      return read().supplies.map((s) => ({ ...s }));
     },
 
     async createSupply(input: CreateSupplyInput): Promise<SupplyItemDTO> {
@@ -568,9 +569,13 @@ export function createDemoRepository(): DemoWorkspaceRepository {
     },
 
     async listProjects(): Promise<ProjectDTO[]> {
-      return structuredClone(
-        [...read().projects].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
-      );
+      return [...read().projects]
+        .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+        .map((p) => ({
+          ...p,
+          filaments: p.filaments.map((f) => ({ ...f })),
+          bomItems: p.bomItems.map((b) => ({ ...b })),
+        }));
     },
 
     async getProject(id: string): Promise<ProjectDTO> {
@@ -1417,6 +1422,44 @@ export function createDemoRepository(): DemoWorkspaceRepository {
       return this.getPartnerDetail(partnerId);
     },
 
+    async getDashboardData(): Promise<DashboardDatasetDTO> {
+      const snap = read();
+      const partners = await this.listPartners();
+      const partnerMap = new Map(snap.partners.map((p) => [p.id, p.name]));
+      const deliveries = snap.partnerDeliveries
+        .map((d) => ({
+          ...d,
+          partnerName: d.partnerName ?? partnerMap.get(d.partnerId),
+          items: d.items.map((item) => ({ ...item })),
+        }))
+        .sort((a, b) => b.deliveryDate.localeCompare(a.deliveryDate));
+
+      return {
+        settings: { ...snap.settings },
+        spools: snap.spools.map((s) => ({ ...s })),
+        printers: snap.printers.map((p) => ({
+          ...p,
+          amsUnits: p.amsUnits.map((u) => ({
+            ...u,
+            slots: u.slots.map((sl) => ({ ...sl })),
+          })),
+        })),
+        jobs: [...snap.jobs]
+          .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+          .map((j) => ({ ...j, spoolUsages: j.spoolUsages.map((u) => ({ ...u })) })),
+        projects: [...snap.projects]
+          .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+          .map((p) => ({
+            ...p,
+            filaments: p.filaments.map((f) => ({ ...f })),
+            bomItems: p.bomItems.map((b) => ({ ...b })),
+          })),
+        partners,
+        deliveries,
+        supplies: snap.supplies.map((s) => ({ ...s })),
+      };
+    },
+
     async getFinanceData(): Promise<FinanceDatasetDTO> {
       const snap = read();
       const partners = await this.listPartners();
@@ -1424,17 +1467,25 @@ export function createDemoRepository(): DemoWorkspaceRepository {
       const deliveries = snap.partnerDeliveries.map((d) => ({
         ...d,
         partnerName: d.partnerName ?? partnerMap.get(d.partnerId),
+        items: d.items.map((item) => ({ ...item })),
       }));
-      return structuredClone({
-        settings: snap.settings,
-        jobs: snap.jobs,
-        projects: snap.projects,
+      return {
+        settings: { ...snap.settings },
+        jobs: snap.jobs.map((j) => ({
+          ...j,
+          spoolUsages: j.spoolUsages.map((u) => ({ ...u })),
+        })),
+        projects: snap.projects.map((p) => ({
+          ...p,
+          filaments: p.filaments.map((f) => ({ ...f })),
+          bomItems: p.bomItems.map((b) => ({ ...b })),
+        })),
         partners,
         deliveries,
-        partnerSales: snap.partnerSales,
-        partnerPayments: snap.partnerPayments,
-        spools: snap.spools,
-      });
+        partnerSales: snap.partnerSales.map((s) => ({ ...s })),
+        partnerPayments: snap.partnerPayments.map((p) => ({ ...p })),
+        spools: snap.spools.map((s) => ({ ...s })),
+      };
     },
   };
 }

@@ -17,15 +17,9 @@ import {
 import { calculateBatchTiers } from '@/lib/costing/batch';
 import { calculateCogs, type CogsInput } from '@/lib/costing/engine';
 import { formatCurrency, formatDuration, formatGrams, formatPercent } from '@/lib/format';
-import {
-  matchFilamentToSpool,
-  parse3mfBuffer,
-  parseSlicerFile,
-  type FilamentMaterial,
-  type ParsedPlate,
-  type ParsedSliceResult,
-} from '@/lib/slicer';
-import { FILAMENT_MATERIALS, SUPPLY_CATEGORIES } from '@/lib/validators/schemas';
+import { matchFilamentToSpool } from '@/lib/slicer/color-match';
+import type { FilamentMaterial, ParsedPlate, ParsedSliceResult } from '@/lib/slicer/types';
+import { FILAMENT_MATERIALS, SUPPLY_CATEGORIES } from '@/lib/constants';
 import type {
   CreatePrintJobInput,
   CreateProjectInput,
@@ -37,10 +31,18 @@ import type {
   SupplyItemDTO,
   UserSettingsDTO,
 } from '@/lib/repository/types';
-import { QuoteModal } from '@/components/calculator/quote-modal';
-import { StartPrintJobDialog } from '@/components/jobs/start-print-job-dialog';
 import { useToast } from '@/components/ui/toast-provider';
 import { Badge, Button, Card, Input, Label, Select } from '@/components/ui/primitives';
+
+const QuoteModal = dynamic(
+  () => import('@/components/calculator/quote-modal').then((m) => m.QuoteModal),
+  { ssr: false },
+);
+
+const StartPrintJobDialog = dynamic(
+  () => import('@/components/jobs/start-print-job-dialog').then((m) => m.StartPrintJobDialog),
+  { ssr: false },
+);
 
 const CalculatorCharts = dynamic(
   () => import('@/components/charts/calculator-charts').then((m) => m.CalculatorCharts),
@@ -224,6 +226,7 @@ export function CalculatorWorkbench({
     setParseError(null);
     setSaveMessage(null);
     try {
+      const { parseSlicerFile } = await import('@/lib/slicer');
       const parsed = await parseSlicerFile(file);
       setParsedResult(parsed);
       const firstPlate = parsed.plates[0];
@@ -251,6 +254,7 @@ export function CalculatorWorkbench({
         throw new Error('Örnek .3mf dosyası yüklenemedi.');
       }
       const buffer = await response.arrayBuffer();
+      const { parse3mfBuffer } = await import('@/lib/slicer/parse-3mf');
       const parsed = await parse3mfBuffer(buffer, 'ornek-cok-renkli.3mf');
       setParsedResult(parsed);
       const firstPlate = parsed.plates[0];
@@ -1208,35 +1212,39 @@ export function CalculatorWorkbench({
         </div>
       </div>
 
-      <StartPrintJobDialog
-        open={jobDialogOpen}
-        onClose={() => setJobDialogOpen(false)}
-        defaultTitle={projectName}
-        projectId={initialProject?.id ?? null}
-        printerId={printerId || null}
-        printTimeSeconds={printTimeMinutes * 60}
-        unitCogs={cogs.totalCogs}
-        unitSalePrice={cogs.suggestedGrossPrice}
-        filaments={jobFilaments}
-        spools={spools}
-        onSubmit={async (input) => {
-          await onCreateJob(input);
-          toast({
-            title: 'Baskı kaydı oluşturuldu',
-            description: 'Bağlı makaralardan stok düşümü işlendi.',
-          });
-        }}
-      />
+      {jobDialogOpen ? (
+        <StartPrintJobDialog
+          open={jobDialogOpen}
+          onClose={() => setJobDialogOpen(false)}
+          defaultTitle={projectName}
+          projectId={initialProject?.id ?? null}
+          printerId={printerId || null}
+          printTimeSeconds={printTimeMinutes * 60}
+          unitCogs={cogs.totalCogs}
+          unitSalePrice={cogs.suggestedGrossPrice}
+          filaments={jobFilaments}
+          spools={spools}
+          onSubmit={async (input) => {
+            await onCreateJob(input);
+            toast({
+              title: 'Baskı kaydı oluşturuldu',
+              description: 'Bağlı makaralardan stok düşümü işlendi.',
+            });
+          }}
+        />
+      ) : null}
 
-      <QuoteModal
-        open={quoteModalOpen}
-        onClose={() => setQuoteModalOpen(false)}
-        projectName={projectName}
-        unitGrossPrice={cogs.suggestedGrossPrice}
-        vatPct={vatPct}
-        currency={cur}
-        materialsSummary={materialsSummary}
-      />
+      {quoteModalOpen ? (
+        <QuoteModal
+          open={quoteModalOpen}
+          onClose={() => setQuoteModalOpen(false)}
+          projectName={projectName}
+          unitGrossPrice={cogs.suggestedGrossPrice}
+          vatPct={vatPct}
+          currency={cur}
+          materialsSummary={materialsSummary}
+        />
+      ) : null}
     </div>
   );
 }

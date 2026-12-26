@@ -3,6 +3,10 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { usePathname } from 'next/navigation';
 import { createApiRepository } from '@/lib/repository/api-repo';
+import {
+  createCachedRepository,
+  type CachedWorkspaceRepository,
+} from '@/lib/repository/cached-repo';
 import { createDemoRepository, type DemoWorkspaceRepository } from '@/lib/repository/demo-repo';
 import type { WorkspaceRepository } from '@/lib/repository/types';
 
@@ -63,45 +67,58 @@ export function WorkspaceProvider({
     setIsReady(true);
   }, [initialIsDemo]);
 
-  const demoRepo = useMemo<DemoWorkspaceRepository>(() => createDemoRepository(), []);
-  const apiRepo = useMemo<WorkspaceRepository>(() => createApiRepository(), []);
-  const repo = isDemo ? demoRepo : apiRepo;
+  const rawDemoRepo = useMemo<DemoWorkspaceRepository>(() => createDemoRepository(), []);
+  const cachedDemoRepo = useMemo<CachedWorkspaceRepository>(
+    () => createCachedRepository(rawDemoRepo),
+    [rawDemoRepo],
+  );
+  const cachedApiRepo = useMemo<CachedWorkspaceRepository>(
+    () => createCachedRepository(createApiRepository()),
+    [],
+  );
+  const repo: WorkspaceRepository = isDemo ? cachedDemoRepo : cachedApiRepo;
 
   const notifyChanged = useCallback(() => {
     setRefreshTrigger((prev) => prev + 1);
   }, []);
 
   const resetDemoData = useCallback(() => {
-    demoRepo.resetDemo();
+    rawDemoRepo.resetDemo();
+    cachedDemoRepo.invalidateAll();
     notifyChanged();
-  }, [demoRepo, notifyChanged]);
+  }, [rawDemoRepo, cachedDemoRepo, notifyChanged]);
 
-  const exportDemoJson = useCallback(() => demoRepo.exportDemoJson(), [demoRepo]);
+  const exportDemoJson = useCallback(() => rawDemoRepo.exportDemoJson(), [rawDemoRepo]);
 
   const importDemoJson = useCallback(
     (rawJson: string) => {
-      demoRepo.importDemoJson(rawJson);
+      rawDemoRepo.importDemoJson(rawJson);
+      cachedDemoRepo.invalidateAll();
       notifyChanged();
     },
-    [demoRepo, notifyChanged],
+    [rawDemoRepo, cachedDemoRepo, notifyChanged],
   );
 
   const enterDemoMode = useCallback(() => {
     enableDemoModeCookie();
+    cachedDemoRepo.invalidateAll();
     setIsDemo(true);
     setIsReady(true);
     notifyChanged();
-  }, [notifyChanged]);
+  }, [cachedDemoRepo, notifyChanged]);
 
   const exitDemoMode = useCallback(() => {
     disableDemoModeCookie();
+    cachedApiRepo.invalidateAll();
     setIsDemo(false);
     notifyChanged();
-  }, [notifyChanged]);
+  }, [cachedApiRepo, notifyChanged]);
+
+  const isPublicPath = PUBLIC_PATHS.has(pathname);
 
   useEffect(() => {
     if (!isReady) return;
-    if (!isDemo && PUBLIC_PATHS.has(pathname)) {
+    if (!isDemo && isPublicPath) {
       return;
     }
 
@@ -120,7 +137,7 @@ export function WorkspaceProvider({
     return () => {
       active = false;
     };
-  }, [isReady, isDemo, pathname, repo, refreshTrigger]);
+  }, [isReady, isDemo, isPublicPath, repo, refreshTrigger]);
 
   const value = useMemo<WorkspaceContextValue>(
     () => ({

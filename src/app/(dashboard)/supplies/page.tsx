@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Package, Plus, Trash2 } from 'lucide-react';
 import { useWorkspace } from '@/hooks/use-workspace';
 import { formatCurrency } from '@/lib/format';
-import { SUPPLY_CATEGORIES } from '@/lib/validators/schemas';
+import { SUPPLY_CATEGORIES } from '@/lib/constants';
 import type { SupplyCategory, SupplyItemDTO, UserSettingsDTO } from '@/lib/repository/types';
 import { useToast } from '@/components/ui/toast-provider';
 import { Badge, Button, Card, Input, Label, Modal, Select } from '@/components/ui/primitives';

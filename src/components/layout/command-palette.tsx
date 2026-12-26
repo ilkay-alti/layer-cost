@@ -17,6 +17,7 @@ import {
   Store,
   TrendingUp,
   Truck,
+  Warehouse,
   X,
 } from 'lucide-react';
 import { useWorkspace } from '@/hooks/use-workspace';
@@ -66,6 +67,15 @@ const PAGE_ITEMS: PaletteItem[] = [
     href: '/production',
     keywords: 'üretim kanban baskı mrp bakım',
     icon: Factory,
+  },
+  {
+    id: 'page-warehouse',
+    group: 'Sayfalar',
+    title: 'Depo Merkezi',
+    subtitle: 'Mamul ürün stoğu, hammadde filament ve hızlı sayım',
+    href: '/warehouse',
+    keywords: 'depo warehouse stok mamul hammadde sayım',
+    icon: Warehouse,
   },
   {
     id: 'page-calculator',

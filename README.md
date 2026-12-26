@@ -84,12 +84,16 @@ Dilimlenmiş `.3mf` (Bambu Studio / OrcaSlicer) veya `.gcode` (Bambu / Orca / Pr
 - **Mamul Ürün Stok Defteri (`ProductStockTransaction`):** Atölyede üretilen parçaların adedi ve tüm giriş/çıkış hareketleri (üretim, geri alma, doğrudan satış, bayi sevkiyatı, bayi iadesi) izlenir.
 - **Satış Noktaları & Konsinye Cari Takibi:** Mağaza, kafe ve toptan bayilere hangi parçadan kaç adet ve kaçtan teslim edildiği, bayide kalan stok, **satış bildirimiyle doğan alacak**, bayiden iade ve tahsilatlar (Nakit / Havale / POS) uçtan uca yönetilir; Excel uyumlu CSV olarak indirilebilir.
 
-### 8. Modern SaaS 3 Aşamalı Operasyon, Pre-Flight MRP, Finans P&L, `Ctrl+K` & PWA
+### 8. 3 Modüllü ERP Mimarisi (`Üretim · Depo · Dağıtım`), Performans Optimizasyonu, Pre-Flight MRP, Finans P&L & PWA
 
-- **3 Aşamalı Operasyon Ayrımı:** **1. Üretim** (`/production` Kanban hattı), **2. Dağıtım & Kanallar** (`/partners` bayi & konsinye cari) ve **3. Teslimat & Sevkiyat** (`/deliveries` kargo yaşam döngüsü `PREPARING → IN_TRANSIT → DELIVERED / CANCELLED` + yazdırılabilir İrsaliye) birbirinden ayrılmış modern SaaS iş akışı.
+- **3 Ana Modül Ayrımı (`Üretim · Depo · Dağıtım`):**
+  - **1. Üretim (`src/lib/production/`):** Üretim Hattı (`/production` Kanban + MRP + Bakım), Maliyet Hesaplayıcı (`/calculator`), Sanal AMS (`/ams`), Baskı Kayıtları (`/jobs`).
+  - **2. Depo (`src/lib/warehouse/`):** Birleşik Operasyonel Depo Merkezi (`/warehouse` — Mamul + Hammadde toplam TL varlık değeri, kritik stok uyarıları, tek ekrandan `+1/−1` sayım, doğrudan satış ve `-25g/−50g` makara düşümü), Parçalar & Mamul Stok (`/projects`), Makara Stoğu (`/spools`), Donanım / BOM (`/supplies`).
+  - **3. Dağıtım (`src/lib/distribution/`):** Satış Noktaları / Bayi (`/partners` konsinye + toptan cari) ve Teslimatlar & Kargo (`/deliveries` sevkiyat yaşam döngüsü `PREPARING → IN_TRANSIT → DELIVERED / CANCELLED` + yazdırılabilir İrsaliye).
+- **Performans & Önbellek Mimarisi (`src/lib/repository/cached-repo.ts`, `GET /api/dashboard`):** Sıfır ek paketli bellek içi TTL önbellek + eşzamanlı istek birleştirme (in-flight deduplication) + mutasyon bazlı anlık geçersiz kılma (invalidation); Dashboard açılışında 7 ayrı çağrı yerine tek `/api/dashboard` isteğiyle tüm alt listelerin önbelleği ısınır. Ağır QR (`qrcode.react`), Komut Paleti, Kamera Tarayıcı ve modal bileşenleri `next/dynamic` ile yalnızca açıldıklarında yüklenir.
 - **Pre-Flight MRP & Yazıcı Bakım Saati (`src/lib/production/mrp.ts`):** İş emri açılırken yetersiz filament varsa engelleyici olmayan uyarı ve CIELAB eşleşmeli alternatif makara önerisi sunar; `/production` ekranında aktif işler için toplu eksik filament tablosu ve yazıcıların 300 saatlik bakım sayacı takip edilir.
 - **Finansal Kâr-Zarar & Nakit Akışı (`/finance`, `src/lib/finance/pnl.ts`):** `7G / 30G / 90G / Tümü` filtresiyle Gelir − COGS − Başarısız Baskı Fire Zararı = Net Kâr, tahsil edilen nakit vs. açık bayi alacağı, en kârlı parçalar/bayiler ve Excel uyumlu P&L CSV dışa aktarımı.
-- **`Ctrl+K` Komut Paleti & Sıfır Bağımlılıklı Kamera QR Tarayıcı:** Her ekrandan `Ctrl+K` / `⌘K` ile parça, makara, bayi, aktif iş veya doğrudan QR kodu (`LC-PART-*` / `LC-*`) arayarak anında zıplayın; tarayıcının yerel `BarcodeDetector` API'si ile canlı kameradan QR okutun.
+- **`Ctrl+K` Komut Paleti & Sıfır Bağımlılıklı Kamera QR Tarayıcı:** Her ekrandan `Ctrl+K` / `⌘K` ile parça, makara, bayi, aktif iş, Depo Merkezi veya doğrudan QR kodu (`LC-PART-*` / `LC-*`) arayarak anında zıplayın; tarayıcının yerel `BarcodeDetector` API'si ile canlı kameradan QR okutun.
 - **PWA, JSON Yedekleme & CI/CD:** `src/app/manifest.ts` ile atölye telefon/tabletine ana ekran uygulaması olarak kurulabilir; `/settings` ekranından Demo çalışma alanı JSON olarak yedeklenip geri yüklenebilir; `.github/workflows/ci.yml` her push/PR'da tam doğrulama çalıştırır.
 
 ---
@@ -147,7 +151,7 @@ flowchart LR
 │   │   ├── manifest.ts          # PWA web manifest (standalone dark)
 │   │   ├── (marketing)/page.tsx # Açılış sayfası & Tek tık Demo CTA
 │   │   ├── (auth)/              # Giriş & Kayıt sayfaları
-│   │   ├── (dashboard)/         # Dashboard, Finance, Production, Calculator, Projects, Partners, Deliveries, Jobs, Spools, AMS, Supplies, Settings
+│   │   ├── (dashboard)/         # Dashboard, Finance, Production, Warehouse, Calculator, Projects, Partners, Deliveries, Jobs, Spools, AMS, Supplies, Settings
 │   │   ├── p/[qrToken]/page.tsx # 3 Aşamalı mobil Parça QR üretim & dağıtım ekranı
 │   │   ├── s/[qrToken]/page.tsx # Mobil Makara QR hızlı düşüm ekranı
 │   │   └── api/                 # RESTful Next.js Route Handlers
@@ -155,7 +159,9 @@ flowchart LR
 │   ├── hooks/use-workspace.tsx  # ApiRepository / DemoLocalRepository seçici provider + JSON yedekleme
 │   └── lib/
 │       ├── costing/             # 7 kalemli COGS, toplu üretim ve teklif motorları
-│       ├── production/          # Pre-Flight MRP ve yazıcı bakım saati motoru
+│       ├── production/          # Üretim modülü: Pre-Flight MRP, bakım saati, COGS & slicer barrel
+│       ├── warehouse/           # Depo modülü: Mamul + Hammadde özet motoru ve stok servisleri
+│       ├── distribution/        # Dağıtım modülü: Bayi, konsinye ve teslimat yaşam döngüsü barrel
 │       ├── finance/             # P&L ve nakit akışı analiz motoru
 │       ├── qr/                  # QR token ve URL çözümleyici
 │       ├── export/              # UTF-8 BOM + Formula Injection korumalı CSV dışa aktarıcı
@@ -208,20 +214,21 @@ Tarayıcıda `http://localhost:3000` adresini açıp **"Tek Tıkla Demo Modunu B
 
 Projede her çekirdek modül için **sınır durumları, muhasebe kuralları ve güvenlik (XSS/IDOR)** doğrulamalarına odaklanan Vitest + Testing Library testleri bulunur:
 
-| Modül                | Test Dosyası                           | Doğrulanan Kritik Kurallar                                                                                  |
-| -------------------- | -------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| COGS & Fiyatlandırma | `src/lib/costing/engine.test.ts`       | 7 kalem hesabı, brüt/net komisyon cebirsel özdeşliği, `>=%100` marj koruması, sıfır süre/ömür               |
-| `.3mf` Ayrıştırıcı   | `src/lib/slicer/parse-3mf.test.ts`     | Çoklu tabla, tek tabla XML, purge gramajı, PNG çıkarımı, gerçek örnek `.3mf` okuma, bozuk ZIP hatası        |
-| `.gcode` Ayrıştırıcı | `src/lib/slicer/parse-gcode.test.ts`   | Bambu/Orca/PrusaSlicer başlık/dipnot varyantları, gömülü thumbnail, boş dosya reddi                         |
-| CIELAB Eşleştirici   | `src/lib/slicer/color-match.test.ts`   | Aynı materyal önceliği, en yakın ΔE renk, yüksek stok tie-break, `EMPTY/ARCHIVED` elemesi                   |
-| Zod Doğrulayıcılar   | `src/lib/validators/schemas.test.ts`   | `image/svg+xml` XSS reddi, `45 KB` sınırı, HEX, negatif ağırlık, `FAILED %1–100` kuralı                     |
-| Şifre Güvenliği      | `src/lib/password.test.ts`             | `scrypt` rastgele salt, `timingSafeEqual`, bozuk hash reddi                                                 |
-| Demo Repository      | `src/lib/repository/demo-repo.test.ts` | `ACTIVE→LOW→EMPTY`, 1-makara-1-slot, hayalet gramsız iade, konsinye/tahsilat, JSON yedekleme/geri yükleme   |
-| Pre-Flight MRP       | `src/lib/production/mrp.test.ts`       | Tek iş ve toplu aktif iş filament eksikliği, CIELAB alternatif makara önerisi, yazıcı bakım saati sayacı    |
-| Finansal P&L         | `src/lib/finance/pnl.test.ts`          | `7d/30d/90d/all` dönem filtresi, Gelir−COGS−Fire Zararı, geri alınan baskı dışlaması, parça/bayi sıralaması |
-| CSV Dışa Aktarma     | `src/lib/export/csv.test.ts`           | UTF-8 BOM, `;` ayraç, Excel Formula Injection (`=`, `+`, `-`, `@`) koruması, P&L ve bayi CSV çıktıları      |
-| Sunucu Servisleri    | `src/lib/services/*.test.ts`           | IDOR koruması, atomik stok düşümü/iade, teslimat aşamaları (`PREPARING→IN_TRANSIT→DELIVERED/CANCELLED`)     |
-| UI Bileşenleri       | `*.test.tsx`                           | `.3mf` yükleme/tabla değişimi, Sanal AMS, Makara/Parça QR akışları, `Ctrl+K` komut paleti & QR çözümleme    |
+| Modül                | Test Dosyası                                       | Doğrulanan Kritik Kurallar                                                                                  |
+| -------------------- | -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| COGS & Fiyatlandırma | `src/lib/costing/engine.test.ts`                   | 7 kalem hesabı, brüt/net komisyon cebirsel özdeşliği, `>=%100` marj koruması, sıfır süre/ömür               |
+| `.3mf` Ayrıştırıcı   | `src/lib/slicer/parse-3mf.test.ts`                 | Çoklu tabla, tek tabla XML, purge gramajı, PNG çıkarımı, gerçek örnek `.3mf` okuma, bozuk ZIP hatası        |
+| `.gcode` Ayrıştırıcı | `src/lib/slicer/parse-gcode.test.ts`               | Bambu/Orca/PrusaSlicer başlık/dipnot varyantları, gömülü thumbnail, boş dosya reddi                         |
+| CIELAB Eşleştirici   | `src/lib/slicer/color-match.test.ts`               | Aynı materyal önceliği, en yakın ΔE renk, yüksek stok tie-break, `EMPTY/ARCHIVED` elemesi                   |
+| Zod Doğrulayıcılar   | `src/lib/validators/schemas.test.ts`               | `image/svg+xml` XSS reddi, `45 KB` sınırı, HEX, negatif ağırlık, `FAILED %1–100` kuralı                     |
+| Şifre Güvenliği      | `src/lib/password.test.ts`                         | `scrypt` rastgele salt, `timingSafeEqual`, bozuk hash reddi                                                 |
+| Demo Repository      | `src/lib/repository/demo-repo.test.ts`             | `ACTIVE→LOW→EMPTY`, 1-makara-1-slot, hayalet gramsız iade, konsinye/tahsilat, JSON yedekleme/geri yükleme   |
+| Pre-Flight MRP       | `src/lib/production/mrp.test.ts`                   | Tek iş ve toplu aktif iş filament eksikliği, CIELAB alternatif makara önerisi, yazıcı bakım saati sayacı    |
+| Finansal P&L         | `src/lib/finance/pnl.test.ts`                      | `7d/30d/90d/all` dönem filtresi, Gelir−COGS−Fire Zararı, geri alınan baskı dışlaması, parça/bayi sıralaması |
+| CSV Dışa Aktarma     | `src/lib/export/csv.test.ts`                       | UTF-8 BOM, `;` ayraç, Excel Formula Injection (`=`, `+`, `-`, `@`) koruması, P&L ve bayi CSV çıktıları      |
+| Sunucu Servisleri    | `src/lib/services/*.test.ts`                       | IDOR koruması, atomik stok düşümü/iade, teslimat aşamaları (`PREPARING→IN_TRANSIT→DELIVERED/CANCELLED`)     |
+| Depo Özet & Önbellek | `warehouse/summary.test.ts`, `cached-repo.test.ts` | Mamul+Hammadde varlık hesabı, arşiv dışlama, TTL önbellek, in-flight dedup, mutasyon invalidation           |
+| UI Bileşenleri       | `*.test.tsx`                                       | `.3mf` yükleme/tabla değişimi, Sanal AMS, Makara/Parça QR, Depo Merkezi (`/warehouse`), `Ctrl+K` palet      |
 
 ### Git Hook'ları (Husky + lint-staged)
 

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CheckCircle2, Download, Plus, Trash2, Upload, Wrench } from 'lucide-react';
 import { useWorkspace } from '@/hooks/use-workspace';
-import { CURRENCY_CODES } from '@/lib/validators/schemas';
+import { CURRENCY_CODES } from '@/lib/constants';
 import { computePrinterMaintenanceStats } from '@/lib/production/mrp';
 import { formatCurrency } from '@/lib/format';
 import type { PrinterDTO, PrintJobDTO, UserSettingsDTO } from '@/lib/repository/types';

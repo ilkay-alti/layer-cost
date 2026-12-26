@@ -1,15 +1,20 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { AlertTriangle, Download, Plus, QrCode, Search } from 'lucide-react';
 import { useWorkspace } from '@/hooks/use-workspace';
 import { buildSpoolsCsv, downloadCsv } from '@/lib/export/csv';
 import { formatCurrency, formatGrams } from '@/lib/format';
-import { FILAMENT_MATERIALS } from '@/lib/validators/schemas';
+import { FILAMENT_MATERIALS } from '@/lib/constants';
 import type { SpoolDTO, UserSettingsDTO } from '@/lib/repository/types';
-import { QrLabelDialog } from '@/components/spools/qr-label-dialog';
 import { useToast } from '@/components/ui/toast-provider';
+
+const QrLabelDialog = dynamic(
+  () => import('@/components/spools/qr-label-dialog').then((m) => m.QrLabelDialog),
+  { ssr: false },
+);
 import {
   Badge,
   Button,
@@ -87,7 +92,10 @@ export default function SpoolsPage() {
     });
   }, [spools, statusFilter, materialFilter, search]);
 
-  const lowCount = spools.filter((s) => s.status === 'LOW' || s.status === 'EMPTY').length;
+  const lowCount = useMemo(
+    () => spools.filter((s) => s.status === 'LOW' || s.status === 'EMPTY').length,
+    [spools],
+  );
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -458,11 +466,13 @@ export default function SpoolsPage() {
         </form>
       </Modal>
 
-      <QrLabelDialog
-        spools={qrSpools}
-        open={qrSpools.length > 0}
-        onClose={() => setQrSpools([])}
-      />
+      {qrSpools.length > 0 ? (
+        <QrLabelDialog
+          spools={qrSpools}
+          open={qrSpools.length > 0}
+          onClose={() => setQrSpools([])}
+        />
+      ) : null}
     </div>
   );
 }

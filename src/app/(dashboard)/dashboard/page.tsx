@@ -11,20 +11,13 @@ import {
   Factory,
   Store,
   TrendingUp,
-  Truck,
   Wallet,
+  Warehouse,
 } from 'lucide-react';
 import { useWorkspace } from '@/hooks/use-workspace';
+import { computeWarehouseSummary } from '@/lib/warehouse/summary';
 import { formatCurrency, formatGrams } from '@/lib/format';
-import type {
-  PartnerDeliveryDTO,
-  PrinterDTO,
-  PrintJobDTO,
-  ProjectDTO,
-  SalesPartnerDTO,
-  SpoolDTO,
-  UserSettingsDTO,
-} from '@/lib/repository/types';
+import type { DashboardDatasetDTO } from '@/lib/repository/types';
 import { Badge, Button, Card, ProgressBar } from '@/components/ui/primitives';
 
 const DashboardCharts = dynamic(
@@ -42,28 +35,11 @@ const DashboardCharts = dynamic(
 
 export default function DashboardPage() {
   const { repo, isReady, refreshTrigger } = useWorkspace();
-  const [data, setData] = useState<{
-    settings: UserSettingsDTO;
-    spools: SpoolDTO[];
-    printers: PrinterDTO[];
-    jobs: PrintJobDTO[];
-    projects: ProjectDTO[];
-    partners: SalesPartnerDTO[];
-    deliveries: PartnerDeliveryDTO[];
-  } | null>(null);
+  const [data, setData] = useState<DashboardDatasetDTO | null>(null);
 
   const load = useCallback(async () => {
-    const [settings, spools, printers, jobs, projects, partners, deliveries] =
-      await Promise.all([
-        repo.getSettings(),
-        repo.listSpools(),
-        repo.listPrinters(),
-        repo.listJobs(),
-        repo.listProjects(),
-        repo.listPartners(),
-        repo.listDeliveries(),
-      ]);
-    setData({ settings, spools, printers, jobs, projects, partners, deliveries });
+    const res = await repo.getDashboardData();
+    setData(res);
   }, [repo]);
 
   useEffect(() => {
@@ -73,15 +49,15 @@ export default function DashboardPage() {
 
   const metrics = useMemo(() => {
     if (!data) return null;
+    const warehouse = computeWarehouseSummary({
+      projects: data.projects,
+      spools: data.spools,
+      supplies: data.supplies,
+    });
     const activeSpools = data.spools.filter((s) => s.status !== 'ARCHIVED');
-    const totalGrams = activeSpools.reduce((sum, s) => sum + s.remainingGrams, 0);
-    const inventoryValue = activeSpools.reduce((sum, s) => {
-      const unitCost = s.initialWeightGrams > 0 ? s.purchasePrice / s.initialWeightGrams : 0;
-      return sum + unitCost * s.remainingGrams;
-    }, 0);
-    const criticalSpools = activeSpools.filter(
-      (s) => s.status === 'LOW' || s.status === 'EMPTY',
-    );
+    const totalGrams = warehouse.filamentTotalGrams;
+    const inventoryValue = warehouse.totalWarehouseAssetValue;
+    const criticalSpools = warehouse.criticalSpools;
     const totalRevenue = data.jobs
       .filter((j) => j.status === 'COMPLETED' && !j.revertedAt && j.salePrice !== null)
       .reduce((sum, j) => sum + (j.salePrice ?? 0), 0);
@@ -107,7 +83,8 @@ export default function DashboardPage() {
         Satış: Number((j.salePrice ?? 0).toFixed(2)),
       }));
 
-    const warehouseFinishedQty = data.projects.reduce((sum, p) => sum + p.warehouseStockQty, 0);
+    const warehouseFinishedQty = warehouse.finishedGoodsTotalUnits;
+    const warehouseAlertCount = warehouse.totalAlertCount;
     const partnerFinishedQty = data.partners.reduce(
       (sum, p) => sum + p.summary.currentStockQty,
       0,
@@ -131,6 +108,7 @@ export default function DashboardPage() {
       materialData,
       recentJobsChart,
       warehouseFinishedQty,
+      warehouseAlertCount,
       partnerFinishedQty,
       partnerPendingReceivable,
       activePrintsCount,
@@ -211,7 +189,7 @@ export default function DashboardPage() {
         </Card>
       </div>
 
-      {/* 3 Aşamalı Operasyon Hattı: Üretim → Dağıtım → Teslimat */}
+      {/* 3 Modüllü Operasyon Şeridi: Üretim → Depo → Dağıtım */}
       <div className="grid gap-4 lg:grid-cols-3">
         <Link href="/production">
           <Card className="flex items-center justify-between p-5 transition-colors hover:border-cyan-500/40">
@@ -221,10 +199,10 @@ export default function DashboardPage() {
               </div>
               <div>
                 <p className="text-[11px] font-semibold uppercase tracking-wider text-cyan-400">
-                  1. Üretim Hattı
+                  1. Üretim
                 </p>
                 <p className="mt-0.5 font-mono text-base font-bold text-zinc-50">
-                  {metrics.activePrintsCount} aktif · {metrics.warehouseFinishedQty} hazır stok
+                  {metrics.activePrintsCount} aktif iş emri
                 </p>
               </div>
             </div>
@@ -232,19 +210,18 @@ export default function DashboardPage() {
           </Card>
         </Link>
 
-        <Link href="/partners">
+        <Link href="/warehouse">
           <Card className="flex items-center justify-between border-amber-500/25 bg-amber-500/5 p-5 transition-colors hover:border-amber-500/50">
             <div className="flex items-center gap-3.5">
               <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-amber-500/30 bg-amber-500/10 text-amber-400">
-                <Store className="h-5 w-5" />
+                <Warehouse className="h-5 w-5" />
               </div>
               <div>
                 <p className="text-[11px] font-semibold uppercase tracking-wider text-amber-300">
-                  2. Dağıtım & Bayiler
+                  2. Depo
                 </p>
                 <p className="mt-0.5 font-mono text-base font-extrabold text-amber-300">
-                  {metrics.partnerFinishedQty} rafta ·{' '}
-                  {formatCurrency(metrics.partnerPendingReceivable, cur)}
+                  {metrics.warehouseFinishedQty} mamul · {metrics.warehouseAlertCount} uyarı
                 </p>
               </div>
             </div>
@@ -252,18 +229,18 @@ export default function DashboardPage() {
           </Card>
         </Link>
 
-        <Link href="/deliveries">
+        <Link href="/partners">
           <Card className="flex items-center justify-between p-5 transition-colors hover:border-emerald-500/40">
             <div className="flex items-center gap-3.5">
               <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-emerald-500/30 bg-emerald-500/10 text-emerald-400">
-                <Truck className="h-5 w-5" />
+                <Store className="h-5 w-5" />
               </div>
               <div>
                 <p className="text-[11px] font-semibold uppercase tracking-wider text-emerald-400">
-                  3. Teslimat & Sevkiyat
+                  3. Dağıtım
                 </p>
                 <p className="mt-0.5 font-mono text-base font-bold text-zinc-50">
-                  {metrics.activeDeliveriesCount} aktif sevkiyat
+                  {metrics.partnerFinishedQty} rafta · {metrics.activeDeliveriesCount} sevkiyat
                 </p>
               </div>
             </div>
