@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
   CheckCircle2,
@@ -84,6 +84,7 @@ export default function DeliveriesPage() {
 
   // Yazdırılabilir İrsaliye
   const [printSlip, setPrintSlip] = useState<PartnerDeliveryDTO | null>(null);
+  const defaultsInitializedRef = useRef(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -99,22 +100,25 @@ export default function DeliveriesPage() {
       setProjects(projectList);
       setSettings(s);
 
-      if (!partnerId && partnerList[0]) {
-        setPartnerId(partnerList[0].id);
-        setBillingMode(partnerList[0].type);
-        setCommissionPct(partnerList[0].defaultCommissionPct);
-      }
-      if (!projectId && projectList[0]) {
-        setProjectId(projectList[0].id);
-        const shelf = Math.round(projectList[0].suggestedRetailPrice);
-        const comm = partnerList[0]?.defaultCommissionPct ?? 0;
-        setShelfPrice(shelf);
-        setAgreedUnitPrice(computeAgreedUnitPrice(shelf, comm));
+      if (!defaultsInitializedRef.current) {
+        defaultsInitializedRef.current = true;
+        if (partnerList[0]) {
+          setPartnerId(partnerList[0].id);
+          setBillingMode(partnerList[0].type);
+          setCommissionPct(partnerList[0].defaultCommissionPct);
+        }
+        if (projectList[0]) {
+          setProjectId(projectList[0].id);
+          const shelf = Math.round(projectList[0].suggestedRetailPrice);
+          const comm = partnerList[0]?.defaultCommissionPct ?? 0;
+          setShelfPrice(shelf);
+          setAgreedUnitPrice(computeAgreedUnitPrice(shelf, comm));
+        }
       }
     } finally {
       setLoading(false);
     }
-  }, [repo, partnerId, projectId]);
+  }, [repo]);
 
   useEffect(() => {
     if (!isReady) return;

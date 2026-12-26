@@ -66,13 +66,14 @@ export default function ProductionPipelinePage() {
       setProjects(projectList);
       setPrinters(printerList);
       setSpools(spoolList);
-      if (projectList[0] && !pickedProjectId) {
-        setPickedProjectId(projectList[0].id);
+      if (projectList[0]) {
+        const firstId = projectList[0].id;
+        setPickedProjectId((prev) => prev || firstId);
       }
     } finally {
       setLoading(false);
     }
-  }, [repo, pickedProjectId]);
+  }, [repo]);
 
   useEffect(() => {
     if (!isReady) return;
