@@ -71,4 +71,33 @@ describe('POST /api/auth/register', () => {
     expect(json.user.passwordHash).toBeUndefined();
     expect(json.user.email).toBe('ayse@atolye.com');
   });
+
+  it('aynı IP’den aşırı kayıt denemelerinde 429 ve Retry-After başlığı döner', async () => {
+    for (let i = 0; i < 10; i++) {
+      const res = await POST(
+        new Request('http://localhost/api/auth/register', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-forwarded-for': '198.51.100.42',
+          },
+          body: JSON.stringify({ name: 'A', email: 'x', password: '1' }),
+        }),
+      );
+      expect(res.status).toBe(400);
+    }
+
+    const blocked = await POST(
+      new Request('http://localhost/api/auth/register', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-forwarded-for': '198.51.100.42',
+        },
+        body: JSON.stringify({ name: 'A', email: 'x', password: '1' }),
+      }),
+    );
+    expect(blocked.status).toBe(429);
+    expect(Number(blocked.headers.get('Retry-After'))).toBeGreaterThan(0);
+  });
 });

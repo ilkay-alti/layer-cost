@@ -33,7 +33,7 @@ function extractThumbnailDataUrl(text: string): string | null {
     .split('\n')
     .map((line) => line.replace(/^;\s*/, '').trim())
     .join('');
-  if (base64.length < 16) return null;
+  if (base64.length < 16 || base64.length > 1_000_000) return null;
   return `data:image/png;base64,${base64}`;
 }
 

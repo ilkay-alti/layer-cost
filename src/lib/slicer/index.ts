@@ -9,7 +9,13 @@ export { parse3mfBuffer } from './parse-3mf';
 export { parseGcodeText } from './parse-gcode';
 export { downscaleThumbnailToWebp } from './thumbnail';
 
+const MAX_SLICER_FILE_BYTES = 50 * 1024 * 1024;
+
 export async function parseSlicerFile(file: File): Promise<ParsedSliceResult> {
+  if (typeof file.size === 'number' && file.size > MAX_SLICER_FILE_BYTES) {
+    throw new Error('Dosya boyutu güvenlik sınırını (50 MB) aşıyor.');
+  }
+
   const lower = file.name.toLowerCase();
   let result: ParsedSliceResult;
 

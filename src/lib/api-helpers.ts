@@ -19,6 +19,9 @@ export function handleApiError(err: unknown, fallbackMessage: string): NextRespo
   if (err instanceof ServiceError) {
     return NextResponse.json({ error: err.message }, { status: err.statusCode });
   }
+  if (err instanceof SyntaxError) {
+    return NextResponse.json({ error: 'Geçersiz JSON istek gövdesi.' }, { status: 400 });
+  }
   console.error(fallbackMessage, err);
   return NextResponse.json({ error: fallbackMessage }, { status: 500 });
 }

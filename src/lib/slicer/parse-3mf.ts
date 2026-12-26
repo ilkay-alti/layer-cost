@@ -37,10 +37,21 @@ function extractBase64PngDataUrl(bytes: Uint8Array): string {
   return `data:image/png;base64,${base64}`;
 }
 
+const MAX_ARCHIVE_BYTES = 50 * 1024 * 1024;
+const MAX_ZIP_ENTRIES = 500;
+const MAX_XML_LENGTH = 2 * 1024 * 1024;
+const MAX_THUMBNAIL_RAW_BYTES = 5 * 1024 * 1024;
+const MAX_PLATES = 64;
+
 export async function parse3mfBuffer(
   buffer: ArrayBuffer | Uint8Array,
   fileName: string,
 ): Promise<ParsedSliceResult> {
+  const byteLength = buffer instanceof Uint8Array ? buffer.byteLength : buffer.byteLength;
+  if (byteLength > MAX_ARCHIVE_BYTES) {
+    throw new Error('Dosya boyutu güvenlik sınırını (50 MB) aşıyor.');
+  }
+
   let zip: JSZip;
   try {
     zip = await JSZip.loadAsync(buffer);
@@ -48,9 +59,14 @@ export async function parse3mfBuffer(
     throw new Error(`"${fileName}" geçerli bir .3mf (ZIP) arşivi değil veya dosya bozuk.`);
   }
 
+  const allEntries = Object.values(zip.files);
+  if (allEntries.length > MAX_ZIP_ENTRIES) {
+    throw new Error('Arşiv güvenlik sınırından fazla dosya içeriyor.');
+  }
+
   const sliceInfoEntry =
     zip.file('Metadata/slice_info.config') ??
-    Object.values(zip.files).find((f) => f.name.toLowerCase().endsWith('slice_info.config'));
+    allEntries.find((f) => f.name.toLowerCase().endsWith('slice_info.config'));
 
   if (!sliceInfoEntry) {
     throw new Error(
@@ -59,11 +75,17 @@ export async function parse3mfBuffer(
   }
 
   const xmlText = await sliceInfoEntry.async('text');
+  if (xmlText.length > MAX_XML_LENGTH) {
+    throw new Error('slice_info.config boyutu güvenlik sınırını (2 MB) aşıyor.');
+  }
+
   const parser = new XMLParser({
     ignoreAttributes: false,
     attributeNamePrefix: '@_',
     parseAttributeValue: false,
     trimValues: true,
+    processEntities: false,
+    allowBooleanAttributes: false,
   });
 
   let parsedXml: XmlRecord;
@@ -74,7 +96,10 @@ export async function parse3mfBuffer(
   }
 
   const configNode = (parsedXml.config ?? parsedXml) as XmlRecord;
-  const rawPlates = toArray(configNode.plate as XmlRecord | XmlRecord[] | undefined);
+  const rawPlates = toArray(configNode.plate as XmlRecord | XmlRecord[] | undefined).slice(
+    0,
+    MAX_PLATES,
+  );
 
   if (rawPlates.length === 0) {
     throw new Error(
@@ -145,7 +170,9 @@ export async function parse3mfBuffer(
       const entry = zip.file(candidatePath);
       if (entry) {
         const bytes = await entry.async('uint8array');
-        thumbnailDataUrl = extractBase64PngDataUrl(bytes);
+        if (bytes.byteLength <= MAX_THUMBNAIL_RAW_BYTES) {
+          thumbnailDataUrl = extractBase64PngDataUrl(bytes);
+        }
         break;
       }
     }

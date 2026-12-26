@@ -207,11 +207,26 @@ export function createDemoRepository(): DemoWorkspaceRepository {
     },
 
     importDemoJson(rawJson: string): void {
+      if (rawJson.length > 5_000_000) {
+        throw new Error('Yedek dosyası boyutu güvenlik sınırını (5 MB) aşıyor.');
+      }
+
+      let hasDangerousKey = false;
       let parsed: unknown;
       try {
-        parsed = JSON.parse(rawJson);
+        parsed = JSON.parse(rawJson, (key, value: unknown) => {
+          if (key === '__proto__' || key === 'constructor' || key === 'prototype') {
+            hasDangerousKey = true;
+            return undefined;
+          }
+          return value;
+        });
       } catch {
         throw new Error('Geçersiz JSON dosyası. Lütfen geçerli bir LayerCost yedeği seçin.');
+      }
+
+      if (hasDangerousKey) {
+        throw new Error('Yedek dosyası güvenlik dışı anahtar içeriyor.');
       }
 
       if (!parsed || typeof parsed !== 'object') {
@@ -244,7 +259,27 @@ export function createDemoRepository(): DemoWorkspaceRepository {
         throw new Error('Yedek dosyası eksik veya LayerCost şemasıyla uyumlu değil.');
       }
 
-      commit(structuredClone(candidate as unknown as WorkspaceSnapshot));
+      const safeSnapshot = structuredClone(candidate as unknown as WorkspaceSnapshot);
+      const safeThumbPrefix = /^data:image\/(png|jpeg|webp);base64,/i;
+      for (const proj of safeSnapshot.projects) {
+        if (proj.thumbnailDataUrl && !safeThumbPrefix.test(proj.thumbnailDataUrl)) {
+          proj.thumbnailDataUrl = null;
+        }
+      }
+      for (const sup of safeSnapshot.supplies) {
+        if (sup.supplierUrl) {
+          try {
+            const url = new URL(sup.supplierUrl);
+            if (url.protocol !== 'https:' && url.protocol !== 'http:') {
+              sup.supplierUrl = null;
+            }
+          } catch {
+            sup.supplierUrl = null;
+          }
+        }
+      }
+
+      commit(safeSnapshot);
     },
 
     async getSettings(): Promise<UserSettingsDTO> {

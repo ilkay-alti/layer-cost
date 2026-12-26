@@ -1,9 +1,27 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { hashPassword } from '@/lib/password';
+import { createSlidingWindowRateLimiter, extractClientIp } from '@/lib/security/rate-limit';
 import { registerSchema } from '@/lib/validators/schemas';
 
+const registerLimiter = createSlidingWindowRateLimiter({
+  windowMs: 15 * 60_000,
+  maxRequests: 10,
+});
+
 export async function POST(request: Request) {
+  const clientIp = extractClientIp(request);
+  const limit = registerLimiter.check(`register:${clientIp}`);
+  if (!limit.allowed) {
+    return NextResponse.json(
+      { error: 'Çok fazla kayıt denemesi yaptınız. Lütfen biraz sonra tekrar deneyin.' },
+      {
+        status: 429,
+        headers: { 'Retry-After': String(limit.retryAfterSeconds) },
+      },
+    );
+  }
+
   try {
     const body = await request.json();
     const parsed = registerSchema.safeParse(body);
@@ -38,6 +56,9 @@ export async function POST(request: Request) {
 
     return NextResponse.json({ user }, { status: 201 });
   } catch (err) {
+    if (err instanceof SyntaxError) {
+      return NextResponse.json({ error: 'Geçersiz JSON istek gövdesi.' }, { status: 400 });
+    }
     console.error('Kayıt hatası:', err);
     return NextResponse.json(
       { error: 'Kayıt işlemi sırasında bir hata oluştu.' },

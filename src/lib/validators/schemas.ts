@@ -48,9 +48,25 @@ export const registerSchema = z.object({
     .max(128, 'Şifre en fazla 128 karakter olabilir.'),
 });
 
+export const httpUrlSchema = z
+  .string()
+  .trim()
+  .max(500, 'URL en fazla 500 karakter olabilir.')
+  .refine((val) => {
+    try {
+      const parsed = new URL(val);
+      return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+    } catch {
+      return false;
+    }
+  }, 'Yalnızca http:// veya https:// ile başlayan geçerli bir URL girin.');
+
 export const loginSchema = z.object({
-  email: z.string().trim().email('Geçerli bir e-posta adresi girin.'),
-  password: z.string().min(1, 'Şifre gereklidir.'),
+  email: z.string().trim().email('Geçerli bir e-posta adresi girin.').max(254),
+  password: z
+    .string()
+    .min(1, 'Şifre gereklidir.')
+    .max(128, 'Şifre en fazla 128 karakter olabilir.'),
 });
 
 export const updateSettingsSchema = z.object({
@@ -184,13 +200,7 @@ export const createSupplyItemSchema = z.object({
   category: z.enum(SUPPLY_CATEGORIES).default('HARDWARE'),
   unitCost: z.number().min(0, 'Birim maliyet negatif olamaz.').max(1_000_000),
   unitLabel: z.string().trim().min(1).max(30).default('adet'),
-  supplierUrl: z
-    .string()
-    .trim()
-    .url('Geçerli bir URL girin.')
-    .nullable()
-    .optional()
-    .or(z.literal('')),
+  supplierUrl: httpUrlSchema.nullable().optional().or(z.literal('')),
 });
 
 export const updateSupplyItemSchema = createSupplyItemSchema.partial();

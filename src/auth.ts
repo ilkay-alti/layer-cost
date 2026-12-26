@@ -6,6 +6,9 @@ import { prisma } from './lib/prisma';
 import { verifyPassword } from './lib/password';
 import { loginSchema } from './lib/validators/schemas';
 
+// Kullanıcı bulunamadığında da sabit süreli scrypt çalıştırarak zamanlama tabanlı e-posta keşfini engeller
+const DUMMY_PASSWORD_HASH = '00112233445566778899aabbccddeeff:' + '0'.repeat(128);
+
 export const { handlers, auth, signIn, signOut } = NextAuth({
   ...authConfig,
   adapter: PrismaAdapter(prisma),
@@ -23,7 +26,10 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
 
         const email = parsed.data.email.toLowerCase();
         const user = await prisma.user.findUnique({ where: { email } });
-        if (!user || !user.passwordHash) return null;
+        if (!user || !user.passwordHash) {
+          await verifyPassword(parsed.data.password, DUMMY_PASSWORD_HASH);
+          return null;
+        }
 
         const valid = await verifyPassword(parsed.data.password, user.passwordHash);
         if (!valid) return null;

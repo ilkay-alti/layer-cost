@@ -247,32 +247,34 @@ export async function createPrintJobWithDeduction(
     const desired = shouldDeduct ? Math.round(planned * factor) : 0;
     let actualDeducted = 0;
 
-    if (shouldDeduct && desired > 0 && fil.spoolId) {
+    if (fil.spoolId) {
       const spool = await db.findSpoolById(fil.spoolId);
       if (!spool || spool.userId !== userId) {
         throw new ServiceError('Bağlı makara bulunamadı.', 404);
       }
 
-      const after = Math.max(0, spool.remainingGrams - desired);
-      actualDeducted = spool.remainingGrams - after;
+      if (shouldDeduct && desired > 0) {
+        const after = Math.max(0, spool.remainingGrams - desired);
+        actualDeducted = spool.remainingGrams - after;
 
-      if (actualDeducted > 0) {
-        const status = nextStatus(
-          after,
-          spool.lowStockThresholdGrams,
-          globalThreshold,
-          spool.status,
-        );
-        await db.updateSpool(spool.id, { remainingGrams: after, status });
-        pendingTxs.push({
-          spoolId: spool.id,
-          deltaGrams: -actualDeducted,
-          balanceAfterGrams: after,
-          note:
-            input.status === 'FAILED'
-              ? `Baskı (Hatalı %${input.failureCompletionPct ?? 100}): ${input.title}`
-              : `Baskı: ${input.title}`,
-        });
+        if (actualDeducted > 0) {
+          const status = nextStatus(
+            after,
+            spool.lowStockThresholdGrams,
+            globalThreshold,
+            spool.status,
+          );
+          await db.updateSpool(spool.id, { remainingGrams: after, status });
+          pendingTxs.push({
+            spoolId: spool.id,
+            deltaGrams: -actualDeducted,
+            balanceAfterGrams: after,
+            note:
+              input.status === 'FAILED'
+                ? `Baskı (Hatalı %${input.failureCompletionPct ?? 100}): ${input.title}`
+                : `Baskı: ${input.title}`,
+          });
+        }
       }
     }
 

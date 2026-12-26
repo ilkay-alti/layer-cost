@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { handleApiError, requireUserId } from '@/lib/api-helpers';
+import { assertOwnedReferences } from '@/lib/services/ownership';
 import { serializeProject } from '@/lib/services/serializers';
 import { updateProjectSchema } from '@/lib/validators/schemas';
 
@@ -46,6 +47,12 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
     }
 
     const { filaments, bomItems, ...fields } = parsed.data;
+
+    await assertOwnedReferences(prisma, authResult.userId, {
+      printerId: fields.printerId,
+      spoolIds: filaments?.map((f) => f.spoolId),
+      supplyItemIds: bomItems?.map((b) => b.supplyItemId),
+    });
 
     const updated = await prisma.$transaction(async (tx) => {
       if (filaments) {
