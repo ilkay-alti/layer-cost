@@ -1,7 +1,7 @@
 # LayerCost — 3D Baskı Stok ve Maliyet Yönetimi (Micro-SaaS)
 
 ![CI](https://github.com/ilkay-alti/layer-cost/actions/workflows/ci.yml/badge.svg)
-![Next.js](https://img.shields.io/badge/Next.js-15%20App%20Router-000000?style=flat-square&logo=next.js)
+![Next.js](https://img.shields.io/badge/Next.js-16%20App%20Router-000000?style=flat-square&logo=next.js)
 ![TypeScript](https://img.shields.io/badge/TypeScript-Strict-3178C6?style=flat-square&logo=typescript&logoColor=white)
 ![Prisma](https://img.shields.io/badge/Prisma-PostgreSQL-2D3748?style=flat-square&logo=prisma)
 ![Tailwind CSS](https://img.shields.io/badge/Tailwind%20CSS-v4-06B6D4?style=flat-square&logo=tailwindcss&logoColor=white)
@@ -147,7 +147,7 @@ flowchart LR
 ├── src/
 │   ├── auth.config.ts           # Edge-safe Auth.js v5 yapılandırması
 │   ├── auth.ts                  # Node runtime Auth.js v5 + PrismaAdapter
-│   ├── middleware.ts            # Rota koruması + Demo modu geçişi
+│   ├── proxy.ts                 # Next.js 16 rota koruması + Demo modu geçişi
 │   ├── app/
 │   │   ├── manifest.ts          # PWA web manifest (standalone dark)
 │   │   ├── (marketing)/page.tsx # Açılış sayfası & Tek tık Demo CTA

@@ -24,7 +24,7 @@ const PROTECTED_PREFIXES = [
 
 export const DEMO_COOKIE_NAME = 'layercost_demo';
 
-export default auth((req) => {
+export const proxy = auth((req) => {
   const { pathname, search } = req.nextUrl;
   const isProtected = PROTECTED_PREFIXES.some(
     (prefix) =>
@@ -44,6 +44,8 @@ export default auth((req) => {
   loginUrl.searchParams.set('callbackUrl', `${pathname}${search}`);
   return NextResponse.redirect(loginUrl);
 });
+
+export default proxy;
 
 export const config = {
   matcher: [
