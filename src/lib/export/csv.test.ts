@@ -9,7 +9,7 @@ import {
   buildSpoolsCsv,
   escapeCsvCell,
 } from './csv';
-import { createDemoSeed } from '@/lib/repository/demo-seed';
+import { createTestSeed } from '@/test/fixtures';
 
 describe('Excel uyumlu CSV dışa aktarma (UTF-8 BOM ve güvenlik)', () => {
   it('CSV Formula Injection karakterlerini tek tırnak ile nötrler ancak negatif sayıları bozmaz', () => {
@@ -23,7 +23,7 @@ describe('Excel uyumlu CSV dışa aktarma (UTF-8 BOM ve güvenlik)', () => {
   });
 
   it('makara stoğu CSV çıktısı UTF-8 BOM ile başlar ve Türkçe başlıklar içerir', () => {
-    const seed = createDemoSeed();
+    const seed = createTestSeed();
     const csv = buildSpoolsCsv(seed.spools, 'TRY');
 
     expect(csv.startsWith('\uFEFF')).toBe(true);
@@ -35,7 +35,7 @@ describe('Excel uyumlu CSV dışa aktarma (UTF-8 BOM ve güvenlik)', () => {
   });
 
   it('baskı geçmişi CSV çıktısı UTF-8 BOM, durum ve COGS alanlarını içerir', () => {
-    const seed = createDemoSeed();
+    const seed = createTestSeed();
     const csv = buildJobsCsv(seed.jobs, 'TRY');
 
     expect(csv.startsWith('\uFEFF')).toBe(true);

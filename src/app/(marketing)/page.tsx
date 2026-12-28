@@ -1,7 +1,4 @@
-'use client';
-
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import {
   ArrowRight,
   Box,
@@ -11,12 +8,10 @@ import {
   Layers,
   QrCode,
   ShieldCheck,
-  Sparkles,
   Store,
   TrendingUp,
   Warehouse,
 } from 'lucide-react';
-import { useWorkspace } from '@/hooks/use-workspace';
 import { Badge, Button, Card } from '@/components/ui/primitives';
 
 const PILLARS = [
@@ -28,7 +23,7 @@ const PILLARS = [
     description:
       'Tarayıcıda .3mf/.gcode ayrıştırın, 7 kalemli COGS ve 4 kanallı satış fiyatını hesaplayın; Kanban hattında Pre-Flight MRP ve yazıcı bakım saatiyle üretimi yönetin.',
     target: '/production',
-    cta: 'Üretim Hattını Gör',
+    cta: 'Üretim Hattına Git',
   },
   {
     step: '2. Depo',
@@ -38,7 +33,7 @@ const PILLARS = [
     description:
       'Hem bitmiş parça stoğunu hem filament makaralarını tek Depo Merkezinde görün; kritik mamulden tek tıkla üretim emri açın, filament tedarik listesini kopyalayın.',
     target: '/warehouse',
-    cta: 'Depo Merkezini Gör',
+    cta: 'Depo Merkezine Git',
   },
   {
     step: '3. Dağıtım',
@@ -48,7 +43,7 @@ const PILLARS = [
     description:
       'Mağaza ve toptan bayilere sevk edin, kargo yaşam döngüsünü izleyin, satış bildirimiyle doğan alacakları ve tahsilatları kuruşu kuruşuna takip edin.',
     target: '/partners',
-    cta: 'Dağıtımı Gör',
+    cta: 'Dağıtıma Git',
   },
 ];
 
@@ -84,10 +79,10 @@ const FEATURES = [
       '7G / 30G / 90G dönem filtresiyle Gelir − COGS − Başarısız Baskı Fire Zararı = Net Kâr, açık bayi alacakları ve Excel uyumlu CSV raporları.',
   },
   {
-    icon: Warehouse,
-    title: 'Hızlı, PWA Kurulabilir & Sıfır Kayıtlı Demo',
+    icon: ShieldCheck,
+    title: 'Çok Kullanıcılı Bulut & Doğrulanmış Güvenlik',
     description:
-      'Önbellekli veri katmanı, tembel yüklenen modallar, mobil PWA desteği ve JSON yedekleme/geri yükleme ile atölye telefonunda anında çalışır.',
+      'E-posta doğrulamalı hesaplar, güvenli şifre sıfırlama, kullanıcı bazlı veri izolasyonu ve mobil PWA desteği ile atölye verileriniz her cihazda güvende.',
   },
 ];
 
@@ -102,14 +97,6 @@ const COST_ITEMS = [
 ];
 
 export default function LandingPage() {
-  const router = useRouter();
-  const { enterDemoMode } = useWorkspace();
-
-  const handleStartDemo = (targetPath = '/dashboard') => {
-    enterDemoMode();
-    router.push(targetPath);
-  };
-
   return (
     <div className="min-h-screen bg-[#09090b] text-zinc-100">
       <header className="sticky top-0 z-20 border-b border-zinc-800/80 bg-[#09090b]/85 backdrop-blur-md">
@@ -131,10 +118,9 @@ export default function LandingPage() {
                 Giriş Yap
               </Button>
             </Link>
-            <Button size="sm" onClick={() => handleStartDemo('/dashboard')}>
-              <Sparkles className="h-4 w-4" />
-              Canlı Demo
-            </Button>
+            <Link href="/register">
+              <Button size="sm">Ücretsiz Kayıt Ol</Button>
+            </Link>
           </div>
         </div>
       </header>
@@ -154,37 +140,25 @@ export default function LandingPage() {
             tahsilatlarını takip edin.
           </p>
           <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
-            <Button
-              size="lg"
-              onClick={() => handleStartDemo('/dashboard')}
-              className="w-full sm:w-auto"
-            >
-              Tek Tıkla Demo Modunu Başlat
-              <ArrowRight className="h-4 w-4" />
-            </Button>
-            <Button
-              variant="secondary"
-              size="lg"
-              onClick={() => handleStartDemo('/calculator')}
-              className="w-full sm:w-auto"
-            >
-              <Calculator className="h-4 w-4" />
-              .3mf Hesaplayıcıyı Dene
-            </Button>
             <Link href="/register" className="w-full sm:w-auto">
-              <Button variant="ghost" size="lg" className="w-full">
-                Hesap Oluştur
+              <Button size="lg" className="w-full sm:w-auto">
+                Ücretsiz Hesap Oluştur
+                <ArrowRight className="h-4 w-4" />
+              </Button>
+            </Link>
+            <Link href="/login" className="w-full sm:w-auto">
+              <Button variant="secondary" size="lg" className="w-full sm:w-auto">
+                Giriş Yap
               </Button>
             </Link>
           </div>
           <p className="mt-4 flex items-center justify-center gap-2 text-xs text-zinc-500">
             <ShieldCheck className="h-4 w-4 text-emerald-500" />
-            Kayıt gerektirmez; hazır makaralar, Sanal AMS, örnek .3mf dosyası, aktif iş emri ve
-            konsinye bayilerle gelir.
+            E-posta doğrulamalı güvenli hesaplarla tüm atölye verileriniz bulutta izole
+            saklanır.
           </p>
         </div>
 
-        {/* 3 Modüllü İş Akışı */}
         <section className="mt-16 grid gap-5 lg:grid-cols-3">
           {PILLARS.map((pillar) => {
             const Icon = pillar.icon;
@@ -207,20 +181,18 @@ export default function LandingPage() {
                     {pillar.description}
                   </p>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => handleStartDemo(pillar.target)}
+                <Link
+                  href={pillar.target}
                   className="mt-5 inline-flex items-center gap-1.5 text-xs font-semibold text-amber-400 hover:text-amber-300"
                 >
                   {pillar.cta}
                   <ArrowRight className="h-3.5 w-3.5" />
-                </button>
+                </Link>
               </Card>
             );
           })}
         </section>
 
-        {/* 6 Çekirdek Özellik */}
         <section className="mt-16 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {FEATURES.map((feat) => {
             const Icon = feat.icon;
@@ -287,7 +259,7 @@ export default function LandingPage() {
                       <td className="pl-2 text-zinc-400">Karmaşık</td>
                     </tr>
                     <tr>
-                      <td className="py-2.5 pr-3">Sanal AMS & Pre-Flight MRP</td>
+                      <td className="py-2.5 pr-3">Sanal AMS &amp; Pre-Flight MRP</td>
                       <td className="px-2 font-semibold text-emerald-400">Var</td>
                       <td className="px-2 text-zinc-500">Yok</td>
                       <td className="pl-2 text-zinc-500">Yok</td>
@@ -305,7 +277,7 @@ export default function LandingPage() {
                       <td className="pl-2 text-zinc-400">Pahalı</td>
                     </tr>
                     <tr>
-                      <td className="py-2.5 pr-3">Tek Tık Demo &amp; PWA</td>
+                      <td className="py-2.5 pr-3">E-posta Doğrulamalı Bulut &amp; PWA</td>
                       <td className="px-2 font-semibold text-emerald-400">Var</td>
                       <td className="px-2 text-zinc-500">Kurulum</td>
                       <td className="pl-2 text-zinc-500">Ücretli</td>
@@ -314,10 +286,12 @@ export default function LandingPage() {
                 </table>
               </div>
             </div>
-            <Button className="mt-6 w-full" onClick={() => handleStartDemo('/dashboard')}>
-              Demo Çalışma Alanına Gir
-              <ArrowRight className="h-4 w-4" />
-            </Button>
+            <Link href="/register" className="mt-6 block">
+              <Button className="w-full">
+                Atölye Hesabınızı Oluşturun
+                <ArrowRight className="h-4 w-4" />
+              </Button>
+            </Link>
           </Card>
         </section>
       </main>

@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { createDemoRepository } from '@/lib/repository/demo-repo';
+import { createInMemoryRepository } from '@/test/in-memory-repo';
 
 describe('Teslimat (Delivery) yaşam döngüsü: Hazırlanıyor -> Yolda -> Teslim Edildi / İptal', () => {
   it('Hazırlanıyor durumunda atölye stoğunu rezerve eder, Teslim Edildi anında bayi stoğuna geçirir', async () => {
     window.localStorage.clear();
-    const repo = createDemoRepository();
+    const repo = createInMemoryRepository();
 
     const warehouseBefore = (await repo.getProject('proj-organizer')).warehouseStockQty;
     const partnerBefore = (await repo.getPartnerDetail('partner-kadikoy')).partner.summary
@@ -70,7 +70,7 @@ describe('Teslimat (Delivery) yaşam döngüsü: Hazırlanıyor -> Yolda -> Tesl
 
   it('Hazırlanıyor veya Yolda durumundaki teslimat iptal edilirse rezerve mamul stok atölyeye geri döner', async () => {
     window.localStorage.clear();
-    const repo = createDemoRepository();
+    const repo = createInMemoryRepository();
 
     const warehouseBefore = (await repo.getProject('proj-headphone')).warehouseStockQty;
     await repo.deliverToPartner('partner-besiktas', {

@@ -4,6 +4,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { resolveQrTarget } from '@/lib/qr/resolve-qr';
 import { WorkspaceProvider } from '@/hooks/use-workspace';
+import { createInMemoryRepository } from '@/test/in-memory-repo';
 import { CommandPalette } from './command-palette';
 
 const pushMock = vi.fn();
@@ -16,7 +17,7 @@ vi.mock('next/navigation', () => ({
 function PaletteHarness() {
   const [open, setOpen] = useState(false);
   return (
-    <WorkspaceProvider initialIsDemo={true}>
+    <WorkspaceProvider repository={createInMemoryRepository()}>
       <CommandPalette open={open} onOpenChange={setOpen} />
     </WorkspaceProvider>
   );

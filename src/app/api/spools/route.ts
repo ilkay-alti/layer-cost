@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { handleApiError, requireUserId } from '@/lib/api-helpers';
-import { computeSpoolStatus } from '@/lib/repository/demo-repo';
+import { computeSpoolStatus } from '@/lib/warehouse/spool-status';
 import { serializeSpool } from '@/lib/services/serializers';
 import { createSpoolSchema } from '@/lib/validators/schemas';
 

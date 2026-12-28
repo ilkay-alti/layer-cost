@@ -3,7 +3,8 @@
 import { useEffect, useState } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
-import { usePathname, useRouter } from 'next/navigation';
+import { usePathname } from 'next/navigation';
+import { signOut } from 'next-auth/react';
 import {
   Box,
   Calculator,
@@ -14,10 +15,11 @@ import {
   LayoutDashboard,
   Layers,
   LogOut,
+  MailWarning,
   Menu,
   Package,
   QrCode,
-  RotateCcw,
+  RefreshCw,
   Search,
   Settings,
   Store,
@@ -89,13 +91,28 @@ const NAV_GROUPS: NavGroup[] = [
   },
 ];
 
-export function DashboardShell({ children }: { children: React.ReactNode }) {
+export interface DashboardShellUser {
+  name?: string | null;
+  email?: string | null;
+  emailVerified?: boolean;
+}
+
+export function DashboardShell({
+  user,
+  children,
+}: {
+  user?: DashboardShellUser;
+  children: React.ReactNode;
+}) {
   const pathname = usePathname();
-  const router = useRouter();
-  const { isDemo, lowStockCount, resetDemoData, exitDemoMode } = useWorkspace();
+  const { lowStockCount } = useWorkspace();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [qrOpen, setQrOpen] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
+  const [bannerDismissed, setBannerDismissed] = useState(false);
+  const [sendingVerify, setSendingVerify] = useState(false);
+  const [verifyFeedback, setVerifyFeedback] = useState<string | null>(null);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -108,10 +125,42 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
-  const handleExitDemo = () => {
-    exitDemoMode();
-    router.push('/');
+  const handleSignOut = async () => {
+    setSigningOut(true);
+    try {
+      await signOut({ callbackUrl: '/login' });
+    } finally {
+      setSigningOut(false);
+    }
   };
+
+  const handleSendVerification = async () => {
+    if (!user?.email) return;
+    setSendingVerify(true);
+    setVerifyFeedback(null);
+    try {
+      const response = await fetch('/api/auth/resend-verification', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: user.email }),
+      });
+      const data = (await response.json()) as { message?: string; error?: string };
+      setVerifyFeedback(
+        response.ok
+          ? (data.message ?? 'Doğrulama bağlantısı gönderildi.')
+          : (data.error ?? 'Doğrulama bağlantısı gönderilemedi.'),
+      );
+    } catch {
+      setVerifyFeedback('Sunucuya bağlanılamadı. Lütfen tekrar deneyin.');
+    } finally {
+      setSendingVerify(false);
+    }
+  };
+
+  const displayName = user?.name?.trim() || 'Atölye Hesabı';
+  const displayEmail = user?.email?.trim() || null;
+  const showVerifyBanner =
+    Boolean(user?.email) && user?.emailVerified === false && !bannerDismissed;
 
   const renderNav = (onNavigate?: () => void) => (
     <nav className="space-y-5 px-3 py-4">
@@ -169,36 +218,23 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
           </div>
         </div>
         <div className="flex-1 overflow-y-auto">{renderNav()}</div>
-        <div className="border-t border-zinc-800/90 p-3">
-          {isDemo ? (
-            <div className="space-y-2 rounded-lg border border-amber-500/25 bg-amber-500/10 p-3">
-              <p className="text-xs font-medium text-amber-200">Canlı Demo Modu</p>
-              <p className="text-[11px] text-amber-200/75">
-                Değişiklikler yalnızca tarayıcınızda saklanır.
-              </p>
-              <div className="flex gap-2">
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  className="flex-1"
-                  onClick={resetDemoData}
-                >
-                  <RotateCcw className="h-3.5 w-3.5" />
-                  Sıfırla
-                </Button>
-                <Button size="sm" variant="ghost" onClick={handleExitDemo} title="Çıkış">
-                  <LogOut className="h-3.5 w-3.5" />
-                </Button>
-              </div>
-            </div>
-          ) : (
-            <Link href="/api/auth/signout">
-              <Button variant="ghost" size="sm" className="w-full justify-start">
-                <LogOut className="h-4 w-4" />
-                Oturumu Kapat
-              </Button>
-            </Link>
-          )}
+        <div className="space-y-2 border-t border-zinc-800/90 p-3">
+          <div className="rounded-lg border border-zinc-800/90 bg-zinc-950/60 px-3 py-2">
+            <p className="truncate text-xs font-semibold text-zinc-100">{displayName}</p>
+            {displayEmail ? (
+              <p className="truncate text-[11px] text-zinc-400">{displayEmail}</p>
+            ) : null}
+          </div>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="w-full justify-start"
+            onClick={() => void handleSignOut()}
+            disabled={signingOut}
+          >
+            <LogOut className="h-4 w-4" />
+            {signingOut ? 'Çıkış yapılıyor...' : 'Oturumu Kapat'}
+          </Button>
         </div>
       </aside>
 
@@ -222,6 +258,24 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
             </div>
             <div className="flex-1 overflow-y-auto">
               {renderNav(() => setMobileOpen(false))}
+            </div>
+            <div className="space-y-2 border-t border-zinc-800/90 p-3">
+              <div className="rounded-lg border border-zinc-800/90 bg-zinc-950/60 px-3 py-2">
+                <p className="truncate text-xs font-semibold text-zinc-100">{displayName}</p>
+                {displayEmail ? (
+                  <p className="truncate text-[11px] text-zinc-400">{displayEmail}</p>
+                ) : null}
+              </div>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="w-full justify-start"
+                onClick={() => void handleSignOut()}
+                disabled={signingOut}
+              >
+                <LogOut className="h-4 w-4" />
+                {signingOut ? 'Çıkış yapılıyor...' : 'Oturumu Kapat'}
+              </Button>
             </div>
           </div>
         </div>
@@ -272,22 +326,48 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
               <QrCode className="h-3.5 w-3.5 text-amber-400" />
               <span className="hidden sm:inline">QR Tara</span>
             </Button>
-            {isDemo ? (
-              <>
-                <Badge tone="amber">Demo Modu</Badge>
-                <Link href="/login">
-                  <Button variant="secondary" size="sm">
-                    Giriş Yap
-                  </Button>
-                </Link>
-              </>
-            ) : (
-              <Badge tone="emerald">Canlı Çalışma Alanı</Badge>
-            )}
+            <Badge tone="emerald">Canlı Çalışma Alanı</Badge>
           </div>
         </header>
 
-        <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 lg:px-8">{children}</main>
+        <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 lg:px-8">
+          {showVerifyBanner ? (
+            <div className="no-print mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-xs text-amber-200">
+              <div className="flex items-start gap-2.5">
+                <MailWarning className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
+                <div>
+                  <p>
+                    E-posta adresiniz henüz doğrulanmadı. Hesap güvenliği için isteğe bağlı
+                    olarak doğrulayabilirsiniz.
+                  </p>
+                  {verifyFeedback ? (
+                    <p className="mt-1 font-medium text-emerald-300">{verifyFeedback}</p>
+                  ) : null}
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => void handleSendVerification()}
+                  disabled={sendingVerify}
+                >
+                  <RefreshCw className={`h-3.5 w-3.5 ${sendingVerify ? 'animate-spin' : ''}`} />
+                  {sendingVerify ? 'Gönderiliyor...' : 'Doğrulama Bağlantısı Gönder'}
+                </Button>
+                <button
+                  type="button"
+                  onClick={() => setBannerDismissed(true)}
+                  className="rounded-md p-1 text-amber-200/70 transition-colors hover:bg-amber-500/20 hover:text-amber-100"
+                  aria-label="Uyarıyı kapat"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            </div>
+          ) : null}
+          {children}
+        </main>
       </div>
 
       {paletteOpen ? <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} /> : null}

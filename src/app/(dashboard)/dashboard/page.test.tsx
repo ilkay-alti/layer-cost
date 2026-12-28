@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { WorkspaceProvider } from '@/hooks/use-workspace';
+import { createInMemoryRepository } from '@/test/in-memory-repo';
 import DashboardPage from './page';
 
 vi.mock('next/navigation', () => ({
@@ -15,7 +16,7 @@ describe('DashboardPage (Kontrol Paneli — 3 Modüllü Özet)', () => {
 
   it('Üretim · Depo · Dağıtım şeridini, KPI kartlarını, kritik stokları ve Sanal AMS özetini gösterir', async () => {
     render(
-      <WorkspaceProvider initialIsDemo={true}>
+      <WorkspaceProvider repository={createInMemoryRepository()}>
         <DashboardPage />
       </WorkspaceProvider>,
     );

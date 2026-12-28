@@ -1,12 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createDemoRepository } from './demo-repo';
+import { createInMemoryRepository } from '@/test/in-memory-repo';
 import { createCachedRepository } from './cached-repo';
 
 describe('CachedWorkspaceRepository (Önbellek, In-Flight Dedup ve Mutasyon İptali)', () => {
   it('TTL içindeki tekrarlı okumaları önbellekten döner, TTL dolunca tazeler', async () => {
     window.localStorage.clear();
     let clock = 1_000;
-    const base = createDemoRepository();
+    const base = createInMemoryRepository();
     const listSpoolsSpy = vi.spyOn(base, 'listSpools');
     const cached = createCachedRepository(base, { ttlMs: 10_000, now: () => clock });
 
@@ -23,7 +23,7 @@ describe('CachedWorkspaceRepository (Önbellek, In-Flight Dedup ve Mutasyon İpt
 
   it('eşzamanlı (in-flight) okumaları tek isteğe indirger ve hataları önbelleklemez', async () => {
     window.localStorage.clear();
-    const base = createDemoRepository();
+    const base = createInMemoryRepository();
     let calls = 0;
     let resolvePending: (() => void) | null = null;
 
@@ -58,7 +58,7 @@ describe('CachedWorkspaceRepository (Önbellek, In-Flight Dedup ve Mutasyon İpt
 
   it('getDashboardData tek çağrıda tüm alt listelerin önbelleğini ısıtır ve mutasyonlar ilgili anahtarları iptal eder', async () => {
     window.localStorage.clear();
-    const base = createDemoRepository();
+    const base = createInMemoryRepository();
     const dashSpy = vi.spyOn(base, 'getDashboardData');
     const spoolsSpy = vi.spyOn(base, 'listSpools');
     const projectsSpy = vi.spyOn(base, 'listProjects');

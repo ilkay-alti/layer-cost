@@ -33,6 +33,12 @@ export const authConfig: NextAuthConfig = {
       if (user?.id) {
         token.sub = user.id;
       }
+      if (user?.name !== undefined) {
+        token.name = user.name;
+      }
+      if (user?.email !== undefined) {
+        token.email = user.email;
+      }
       return token;
     },
     session({ session, token }) {

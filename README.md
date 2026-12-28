@@ -1,101 +1,162 @@
-# LayerCost — 3D Baskı Stok ve Maliyet Yönetimi (Micro-SaaS)
+<div align="center">
 
-![CI](https://github.com/ilkay-alti/layer-cost/actions/workflows/ci.yml/badge.svg)
-![Next.js](https://img.shields.io/badge/Next.js-16%20App%20Router-000000?style=flat-square&logo=next.js)
+<img src="public/icon.svg" alt="LayerCost logosu" width="64" height="64" />
+
+# LayerCost
+
+**3D Baskı Atölyeleri İçin Uçtan Uca Filament Stok, Üretim Maliyeti (COGS), Depo ve Konsinye Dağıtım Micro-SaaS'ı**
+
+[![CI](https://github.com/ilkay-alti/layer-cost/actions/workflows/ci.yml/badge.svg)](https://github.com/ilkay-alti/layer-cost/actions/workflows/ci.yml)
+![Next.js](https://img.shields.io/badge/Next.js-16.5%20App%20Router-000000?style=flat-square&logo=next.js)
 ![TypeScript](https://img.shields.io/badge/TypeScript-Strict-3178C6?style=flat-square&logo=typescript&logoColor=white)
-![Prisma](https://img.shields.io/badge/Prisma-PostgreSQL-2D3748?style=flat-square&logo=prisma)
+![Prisma](https://img.shields.io/badge/Prisma%206-Neon%20PostgreSQL-00E599?style=flat-square&logo=postgresql&logoColor=000000)
 ![Tailwind CSS](https://img.shields.io/badge/Tailwind%20CSS-v4-06B6D4?style=flat-square&logo=tailwindcss&logoColor=white)
-![Vitest](https://img.shields.io/badge/Vitest-TDD%20Testler-6E9F18?style=flat-square&logo=vitest&logoColor=white)
+![Auth.js](https://img.shields.io/badge/Auth.js-v5%20%2B%20scrypt-8B5CF6?style=flat-square)
+![Vitest](https://img.shields.io/badge/Vitest-56%20dosya%20%7C%20152%20test-6E9F18?style=flat-square&logo=vitest&logoColor=white)
+![Security](https://img.shields.io/badge/npm%20audit-0%20CVE-10B981?style=flat-square)
 
-**LayerCost**, 3D yazıcı sahipleri ve küçük üretim atölyeleri için geliştirilmiş modern, karanlık tema (dark mode) odaklı bir **filament stok takibi ve gerçekçi üretim maliyeti (COGS) hesaplama** Micro-SaaS uygulamasıdır.
+[Uygulama Turu](#-uygulama-turu) •
+[Çekirdek Özellikler](#-çekirdek-özellikler-ve-mühendislik-derinliği) •
+[Güvenlik](#-güvenlik-mimarisi) •
+[Mimari](#-sistem-mimarisi) •
+[Testler](#-kalite-kapıları-ve-test-stratejisi-tdd) •
+[Kurulum](#-yerel-kurulum)
 
-Dilimlenmiş `.3mf` (Bambu Studio / OrcaSlicer) veya `.gcode` (Bambu / Orca / PrusaSlicer) dosyasını tarayıcıya sürükleyip bıraktığınızda **dosyayı sunucuya yüklemeden doğrudan istemci tarafında** analiz eder, **7 kalemli üretim maliyetini ve kâr/satış fiyatını** hesaplar ve baskı sonunda **stoktaki makaralardan otomatik düşüm** yapar.
+<br />
+
+<img src="docs/screenshots/02-dashboard.png" alt="LayerCost Kontrol Paneli — stok değeri, kalan filament, materyal dağılımı ve maliyet vs satış grafikleri" width="100%" />
+
+<sub><b>Kontrol Paneli:</b> Tek <code>/api/dashboard</code> isteğiyle ısınan bellek içi önbellek, materyale göre filament dağılımı, maliyet vs. satış grafiği, kritik stok uyarıları ve Sanal AMS özeti.</sub>
+
+</div>
+
+---
+
+**LayerCost**, 3D yazıcı sahipleri ve küçük üretim atölyeleri için geliştirilmiş modern, karanlık tema (dark mode) odaklı bir **Micro-SaaS ERP** uygulamasıdır. Dilimlenmiş `.3mf` (Bambu Studio / OrcaSlicer) veya `.gcode` (Bambu / Orca / PrusaSlicer) dosyasını tarayıcıya sürükleyip bıraktığınızda **dosyayı sunucuya yüklemeden doğrudan istemci tarafında** ayrıştırır, **7 kalemli üretim maliyetini (COGS) ve 4 satış kanalının fiyatını** hesaplar, baskı sürecini QR destekli Kanban hattında yönetir ve stoktaki makaralardan **hareket defteri (ledger)** tabanlı otomatik düşüm yapar.
 
 ---
 
 ## Pazar Boşluğu ve Karşılaştırma
 
-| Özellik                                       |        **LayerCost**        |    Spoolman     | Craftybase / Filametrics |  SimplyPrint   |
-| --------------------------------------------- | :-------------------------: | :-------------: | :----------------------: | :------------: |
-| Tarayıcı içi `.3mf` / `.gcode` analizi        | **Var (Çoklu tabla + PNG)** |       Yok       |         Sınırlı          |    Sınırlı     |
-| 7 kalemli COGS & pazaryeri komisyon hesabı    |           **Var**           |       Yok       |    Var (Karmaşık ERP)    |     Kısmi      |
-| Sanal AMS & otomatik renk eşleştirme (CIELAB) |           **Var**           |       Yok       |           Yok            |     Kısmi      |
-| QR etiket & mobil hızlı düşüm                 |    **Var (Termal / A4)**    |    Temel QR     |           Yok            |      Yok       |
-| Başarısız baskıda kısmi stok düşümü & iade    |      **Var (Ledger)**       |       Yok       |         Sınırlı          |      Yok       |
-| Kayıtsız tek tık Canlı Demo Modu              |           **Var**           | Kurulum gerekir |      Ücretli deneme      | Ücretli deneme |
+| Özellik                                       |        **LayerCost**        |    Spoolman     | Craftybase / Filametrics | SimplyPrint |
+| --------------------------------------------- | :-------------------------: | :-------------: | :----------------------: | :---------: |
+| Tarayıcı içi `.3mf` / `.gcode` analizi        | **Var (Çoklu tabla + PNG)** |       Yok       |         Sınırlı          |   Sınırlı   |
+| 7 kalemli COGS & pazaryeri komisyon hesabı    |           **Var**           |       Yok       |    Var (Karmaşık ERP)    |    Kısmi    |
+| Sanal AMS & otomatik renk eşleştirme (CIELAB) |           **Var**           |       Yok       |           Yok            |    Kısmi    |
+| QR etiket & mobil üretim / hızlı düşüm        | **Var (Parça + Makara QR)** |    Temel QR     |           Yok            |     Yok     |
+| Başarısız baskıda kısmi stok düşümü & iade    |      **Var (Ledger)**       |       Yok       |         Sınırlı          |     Yok     |
+| Konsinye bayi cari, sevkiyat & irsaliye       |           **Var**           |       Yok       |          Kısmi           |     Yok     |
+| Gerçek Auth, şifre sıfırlama & e-posta onayı  |           **Var**           | Kurulum gerekir |           Var            |     Var     |
 
 ---
 
-## Çekirdek Özellikler
+## Uygulama Turu
 
-### 1. Tarayıcı İçi `.3mf` ve `.gcode` Ayrıştırıcı (`src/lib/slicer/`)
+> Aşağıdaki ekran görüntüleri, uygulamanın **canlı dark mode production derlemesinden** alınmış örnek bir atölye çalışma alanına (`Kuzey 3D Atölye`) aittir.
 
-- **`.3mf` desteği:** `JSZip` ve `fast-xml-parser` ile sunucuya yükleme olmadan arşiv içindeki `Metadata/slice_info.config` ve `Metadata/plate_*.png` çıkarılır. Çok tablalı dosyalarda her tabla için ayrı süre, ağırlık, purge/flush atığı, `printer_model_id` ve `nozzle_diameters` bilgisi okunur.
-- **`.gcode` desteği:** Bambu Studio, OrcaSlicer ve PrusaSlicer yorum bloklarından baskı süresi, filament ağırlıkları, materyal türleri, HEX renk kodları ve gömülü base64 önizleme görseli ayrıştırılır.
-- **Akıllı Makara Eşleştirme:** Çıkarılan filamentler, envanterdeki aktif makaralarla **aynı materyal önceliği + CIELAB (ΔE76) renk mesafesi** kullanılarak otomatik eşleştirilir.
-- **Güvenli Önizleme Görselleri:** Thumbnail görselleri `<canvas>` ile `<=256×256` WebP data URI formatına küçültülür ve Zod doğrulayıcı katmanında `image/svg+xml` XSS saldırılarına karşı engellenir (`<=45 KB`).
+### Açılış Sayfası
 
-### 2. 7 Kalemli Gerçekçi Üretim Maliyeti (COGS) Motoru (`src/lib/costing/engine.ts`)
+<img src="docs/screenshots/01-landing.png" alt="LayerCost Açılış Sayfası — Üretim, Depo ve Dağıtım modül vitrini" width="100%" />
+
+<sub>Üretim, Depo ve Dağıtım olmak üzere 3 ana modülü öne çıkaran, dikkat dağıtmayan karanlık tema açılış ekranı.</sub>
+
+### Tarayıcı İçi `.3mf` Analizörü & 7 Kalemli COGS Hesaplayıcı
+
+<img src="docs/screenshots/03-calculator-3mf.png" alt="LayerCost Maliyet Hesaplayıcı — 2 tablalı ornek-cok-renkli.3mf ayrıştırma, thumbnail önizleme ve 7 kalemli COGS kırılımı" width="100%" />
+
+<sub><code>public/samples/ornek-cok-renkli.3mf</code> dosyası sunucuya yüklenmeden doğrudan tarayıcıda açılır; tabla bazlı PNG önizlemeleri, CIELAB renk eşleşmeli makara önerileri ve 7 kalemli canlı maliyet / önerilen satış fiyatı kırılımı anında üretilir.</sub>
+
+### Modül Galerisi
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/screenshots/04-virtual-ams.png" alt="Sanal AMS — Bambu Lab X1 Carbon ve A1 Mini çoklu yazıcı slot yönetimi" width="100%" />
+      <p align="center"><b>Sanal AMS (Çoklu Yazıcı)</b><br /><sub>1 makara = en fazla 1 slot kısıtı veritabanı seviyesinde (<code>@unique</code>) garanti edilir; renkli filament barlarıyla kalan gramaj tek bakışta izlenir.</sub></p>
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/screenshots/05-warehouse.png" alt="Birleşik Depo Merkezi — Mamul ve hammadde varlık toplamı, kritik uyarılar ve tedarik listesi" width="100%" />
+      <p align="center"><b>Birleşik Depo Merkezi</b><br /><sub>Mamul + hammadde toplam varlık değeri, kritik mamulden tek tık üretim emri açma ve MRP destekli filament tedarik listesi (CSV/kopyala).</sub></p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/screenshots/06-production.png" alt="Üretim Hattı Kanban — Pre-Flight MRP eksik filament analizi ve yazıcı bakım sayacı" width="100%" />
+      <p align="center"><b>Üretim Hattı Kanban &amp; Pre-Flight MRP</b><br /><sub>Aktif iş emirleri için toplu filament eksikliği, CIELAB alternatif makara önerisi, 300 saatlik yazıcı bakım sayacı ve aşamalı Kanban kontrolü.</sub></p>
+    </td>
+    <td width="50%" valign="top" align="center">
+      <img src="docs/screenshots/09-qr-part-mobile.png" alt="Mobil Parça QR Akışı — Aktif baskı için tek elle Tamamlandı veya Hata Oldu kontrolü" width="240" />
+      <p align="center"><b>Mobil Parça QR Üretim Akışı</b><br /><sub><code>/p/[qrToken]</code> ekranı atölye telefonunda tek elle aktif baskıyı tamamlama (+mamul stok, −filament) veya yüzdelik fire kaydı girmeye olanak tanır.</sub></p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/screenshots/07-partners.png" alt="Satış Noktaları ve Konsinye Cari — Bayi stokları, hakediş, tahsilat ve bekleyen alacak özeti" width="100%" />
+      <p align="center"><b>Satış Noktaları &amp; Konsinye Cari</b><br /><sub>Konsinye ve toptan bayilerdeki raf stoğu, teslim/satış mutabakatı, kısmi tahsilatlar ve bekleyen alacak takibi.</sub></p>
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/screenshots/08-finance.png" alt="Finansal Kâr-Zarar ve Nakit Akışı — Gelir, COGS, fire zararı, net kâr ve Recharts grafikleri" width="100%" />
+      <p align="center"><b>Finansal Kâr-Zarar (P&amp;L) &amp; Nakit Akışı</b><br /><sub><code>7G / 30G / 90G / Tümü</code> dönem filtreleriyle Gelir − COGS − Fire Zararı = Net Kâr, açık alacak ve en kârlı parça/bayi sıralaması.</sub></p>
+    </td>
+  </tr>
+</table>
+
+---
+
+## Çekirdek Özellikler ve Mühendislik Derinliği
+
+### 1. İstemci Taraflı `.3mf` / `.gcode` Ayrıştırıcı (`src/lib/slicer/`)
+
+- **`.3mf` Desteği:** `JSZip` ve `fast-xml-parser` ile sunucuya dosya göndermeden `Metadata/slice_info.config` ve `Metadata/plate_*.png` çıkarılır. Çok tablalı dosyalarda her tabla için ayrı baskı süresi, filament ağırlığı, purge/flush atığı, `printer_model_id` ve `nozzle_diameters` bilgisi okunur.
+- **`.gcode` Desteği:** Bambu Studio, OrcaSlicer ve PrusaSlicer yorum bloklarından baskı süresi, filament gramajları, materyal türleri, HEX renkleri ve gömülü base64 önizleme görseli ayrıştırılır.
+- **Akıllı Makara Eşleştirme:** Çıkarılan filamentler, envanterdeki aktif makaralarla **aynı materyal önceliği + CIELAB ($\Delta E\_{76}$) renk mesafesi** üzerinden otomatik eşleştirilir.
+- **Güvenli Thumbnail İşleme:** Önizleme görselleri `<canvas>` ile `<=256×256` WebP data URI formatına küçültülür ve Zod doğrulayıcıda `image/svg+xml` XSS riskine karşı reddedilir (`<=45 KB`).
+
+### 2. 7 Kalemli COGS Motoru & Fiyatlandırma (`src/lib/costing/`)
 
 1. **Filament + Purge/Flush (Fire):** Model ağırlığı + destekler + çok renkli geçiş/poop atığı.
 2. **Elektrik Tüketimi:** $\text{Süre (saat)} \times \text{Yazıcı Gücü (kW)} \times \text{Birim Fiyat (kWh)}$
 3. **Makine Amortismanı ve Bakım:** $\text{Alış Fiyatı} / \text{Kullanım Ömrü} + \text{Saatlik Bakım Payı}$
-4. **Hata Payı Güvenlik Tamponu:** Baskı risk maliyetine uygulanır:
+4. **Hata Payı Güvenlik Tamponu:** Risk maliyetine uygulanır:
    $$C_{\text{fail}} = C_{\text{print}} \times \frac{f}{1 - f}$$
-5. **İşçilik:** Dilimleme, destek temizleme, montaj süresi $\times$ saatlik işçilik ücreti.
-6. **Ek Donanım & Paketleme (BOM):** Yeniden kullanılabilir `SupplyItem` kataloğu (mıknatıs, insert, kutu) ve serbest proje kalemleri.
+5. **İşçilik:** Dilimleme, destek temizleme ve montaj süresi $\times$ saatlik işçilik ücreti.
+6. **Ek Donanım & Paketleme (BOM):** Yeniden kullanılabilir `SupplyItem` kataloğu (mıknatıs, heat-set insert, kutu) ve serbest kalemler.
 7. **Hedef Kâr Marjı, Pazaryeri Komisyonu & KDV:**
    - **Brüt satış üzerinden komisyon** (Trendyol / Hepsiburada vb.):
      $$P_{\text{net}} = \frac{\text{COGS}}{1 - m - k(1 + v)}, \quad P_{\text{brüt}} = P_{\text{net}}(1 + v)$$
    - **Net satış üzerinden komisyon:**
      $$P_{\text{net}} = \frac{\text{COGS}}{1 - m - k}, \quad P_{\text{brüt}} = P_{\text{net}}(1 + v)$$
-   - Geçersiz oranlarda ($m + k(1+v) \ge 1$) `NaN`/`Infinity` üretilmez; kullanıcıya anlık kırmızı uyarı gösterilir.
+   - Geçersiz oranlarda ($m + k(1+v) \ge 1$) `NaN`/`Infinity` üretilmez; anlık uyarı gösterilir.
 
-### 3. Sanal AMS & Hareket Defteri (Ledger) Tabanlı Makara Stoğu
+- **4 Kanallı Satış Fiyatı Matrisi (`channels.ts`):** Doğrudan satış, Etsy, Trendyol/Hepsiburada ve Konsinye kanalları için eşzamanlı fiyat önerisi.
+- **Toplu Üretim Simülatörü (`batch.ts`) & Müşteri Teklif Kartı (`quote-formatter.ts`):** `1 / 5 / 10 / 25` adetlik üretimde kurulum maliyetini böler; iç COGS verilerini gizleyerek WhatsApp/e-posta uyumlu teklif özeti üretir.
 
-- Çoklu yazıcı desteği; her yazıcıda `Harici Makara` ve `0–4` adet 4 slotlu AMS ünitesi.
-- **1 Makara = En Fazla 1 Slot:** Bir makara başka bir slota takıldığında önceki slottan atomik olarak çıkarılır (veritabanı seviyesinde `AmsSlot.spoolId @unique`).
-- **Otomatik Durum Geçişi:** Stok eşiğe göre `ACTIVE → LOW → EMPTY` olarak otomatik güncellenir.
-- **Hayalet Gramsız İade Muhasebesi:** Stok yetersizliğinde bakiye `0`'a kırpılır ve `SpoolTransaction.deltaGrams` alanına **gerçekleşen fark** yazılır. Baskı kaydı geri alındığında (`revert`) tam o kadar gramaj iade edilir; çift iade `revertedAt` ve `reversedTransactionId @unique` ile engellenir.
+### 3. 3 Modüllü ERP Mimarisi (`Üretim · Depo · Dağıtım`)
 
-### 4. QR Kodlu Makara Etiketi & Mobil Hızlı Düşüm (`/s/[qrToken]`)
+- **1. Üretim (`src/lib/production/`):** Üretim Hattı Kanban (`/production`), Pre-Flight MRP eksik filament analizi ve alternatif makara önerisi, yazıcı 300 saat bakım sayacı, Maliyet Hesaplayıcı (`/calculator`), Sanal AMS (`/ams`), Baskı Kayıtları (`/jobs`).
+- **2. Depo (`src/lib/warehouse/`):** Birleşik Depo Merkezi (`/warehouse`), Parçalar & Mamul Stok (`/projects`), Makara Stoğu (`/spools`), Donanım/BOM (`/supplies`). Stok yetersizliğinde bakiye `0`'a kırpılır ve `SpoolTransaction.deltaGrams` alanına **gerçekleşen fark** yazılır; geri alma (`revert`) çift iade korumalıdır (`revertedAt`, `reversedTransactionId @unique`).
+- **3. Dağıtım (`src/lib/distribution/`):** Satış Noktaları / Bayi (`/partners` konsinye & toptan cari, kısmi tahsilat), Teslimatlar & Kargo (`/deliveries` yaşam döngüsü: `PREPARING → IN_TRANSIT → DELIVERED / CANCELLED`, yazdırılabilir İrsaliye & CSV).
+- **QR Ekosistemi & Komut Paleti:** Termal (50×30 mm) / A4 QR etiket yazdırma (`qrcode.react`), mobil Makara (`/s/[qrToken]`) & Parça (`/p/[qrToken]`) ekranları, `Ctrl+K` / `⌘K` Komut Paleti ve sıfır bağımlılıklı yerel `BarcodeDetector` kamera QR tarayıcı.
+- **PWA & Performans:** `src/app/manifest.ts` ile ana ekran uygulaması olarak kurulabilir; `CachedWorkspaceRepository` TTL önbelleği + in-flight deduplication + tek `/api/dashboard` endpoint'i ve `next/dynamic` kod bölme ile hızlı gezinme sağlar.
 
-- `qrcode.react` ile her makara için benzersiz QR etiket.
-- `@media print` ile **Termal (50×30 mm)** ve **A4 Toplu Izgara** yazdırma desteği.
-- Mobil ekrandan tek elle `-10g / -25g / -50g / -100g` düşüm, terazi (dara) senkronizasyonu, AMS atama ve "Makara Tükendi" işaretleme.
-- Demo modunda **"QR Okutmayı Simüle Et"** bağlantısı ile anında test edilebilir.
+### 4. Gerçek Kimlik Doğrulama & Esnek E-posta Doğrulama
 
-### 5. İzole Canlı Demo Modu (Guest Mode)
+- Auth.js v5 (`Credentials` + isteğe bağlı GitHub / Google OAuth) ve `src/proxy.ts` üzerinden Next.js 16 oturum tabanlı rota koruması.
+- Kayıt (`/register`), giriş (`/login`), e-posta doğrulama (`/verify-email`), şifremi unuttum (`/forgot-password`) ve şifre sıfırlama (`/reset-password`) ekranları uçtan uca gerçek veritabanı ve API ile çalışır.
+- **İsteğe Bağlı / Zorunlu Doğrulama Politikası (`REQUIRE_EMAIL_VERIFICATION`):**
+  - Varsayılan `"false"` modunda yeni kullanıcılar kayıt sonrası doğrudan giriş yapabilir; doğrulanmamış e-posta için panel üstünde kapatılabilir hatırlatma banner'ı gösterilir.
+  - `"true"` moduna alındığında doğrulanmamış hesapların girişi engellenir ve login ekranında tek tıkla yeniden doğrulama bağlantısı gönderme sunulur.
+- Resend HTTP API (`RESEND_API_KEY` + `EMAIL_FROM`) kullanılır; geliştirme ortamında API anahtarı yoksa doğrulama/sıfırlama bağlantıları sunucu konsoluna yazdırılır.
 
-- İşverenler veya ziyaretçiler kayıt olmadan tek tıkla **"Demo Modunu Başlat"** diyebilir.
-- Aynı `WorkspaceRepository` arayüzü üzerinden `DemoLocalRepository` (`localStorage`) devreye girer; gerçek PostgreSQL/API yoluna birebir eşdeğer (parity) çalışır.
-- Paket içinde gerçek bir 2 tablalı örnek dosya bulunur: `public/samples/ornek-cok-renkli.3mf`.
+---
 
-### 6. Toplu Üretim, Müşteri Teklif Kartı & Excel Uyumlu CSV Dışa Aktarma
+## Güvenlik Mimarisi
 
-- **Toplu Üretim Simülatörü (`src/lib/costing/batch.ts`):** `1 / 5 / 10 / 25` adetlik siparişlerde tek seferlik kurulum/hazırlık süresini adede bölerek birim maliyet düşüşünü ve toptan satış fiyatını canlı hesaplar.
-- **Müşteri Teklif Kartı (`src/lib/costing/quote-formatter.ts`):** İç COGS maliyetlerini gizleyerek WhatsApp/e-posta için tek tık kopyalanabilir ve yazdırılabilir/PDF teklif özeti üretir.
-- **Excel Uyumlu CSV Export (`src/lib/export/csv.ts`):** Makara stoğu ve baskı geçmişini UTF-8 BOM + `;` ayraç ve CSV Formula Injection korumasıyla indirir.
-- **Performans:** `next dev --turbopack`, Recharts `next/dynamic` kod bölme, `optimizePackageImports` ve bellek içi önbellekli demo deposu.
-
-### 7. Parça QR Üretim Akışı (`/p/[qrToken]`), Mamul Stok & Satış Noktaları (`/partners`)
-
-- **Akıllı Parça QR Akışı:** Her proje/parça sabit bir QR koda sahiptir (Termal 50×30 mm & A4 etiket). Telefondan okutulduğunda aktif bir baskı (`QUEUED`/`PRINTING`) varsa tek elle **Başlat → Tamamlandı (+Mamul Stok & -Filament) / Hata Oldu (%X)** ekranını açar; aktif baskı yoksa yeni iş emri başlatma, mamul stok düzenleme veya bayiye hızlı teslimat sunar.
-- **Mamul Ürün Stok Defteri (`ProductStockTransaction`):** Atölyede üretilen parçaların adedi ve tüm giriş/çıkış hareketleri (üretim, geri alma, doğrudan satış, bayi sevkiyatı, bayi iadesi) izlenir.
-- **Satış Noktaları & Konsinye Cari Takibi:** Mağaza, kafe ve toptan bayilere hangi parçadan kaç adet ve kaçtan teslim edildiği, bayide kalan stok, **satış bildirimiyle doğan alacak**, bayiden iade ve tahsilatlar (Nakit / Havale / POS) uçtan uca yönetilir; Excel uyumlu CSV olarak indirilebilir.
-
-### 8. 3 Modüllü ERP Mimarisi (`Üretim · Depo · Dağıtım`), Performans Optimizasyonu, Pre-Flight MRP, Finans P&L & PWA
-
-- **3 Ana Modül Ayrımı (`Üretim · Depo · Dağıtım`):**
-  - **1. Üretim (`src/lib/production/`):** Üretim Hattı (`/production` Kanban + MRP + Bakım), Maliyet Hesaplayıcı (`/calculator` + 4 kanallı satış fiyatı matrisi), Sanal AMS (`/ams`), Baskı Kayıtları (`/jobs` durum/arama filtreli).
-  - **2. Depo (`src/lib/warehouse/`):** Birleşik Operasyonel Depo Merkezi (`/warehouse` — Mamul + Hammadde toplam TL varlık değeri, kritik mamulden tek tık `Depo → Üretim` iş emri tamamlama, MRP + kritik stok bazlı Filament Tedarik Listesi kopyala/CSV, tek ekrandan `+1/−1` sayım, doğrudan satış ve `-25g/−50g` makara düşümü), Parçalar & Mamul Stok (`/projects`), Makara Stoğu (`/spools`), Donanım / BOM (`/supplies`).
-  - **3. Dağıtım (`src/lib/distribution/`):** Satış Noktaları / Bayi (`/partners` konsinye + toptan cari) ve Teslimatlar & Kargo (`/deliveries` sevkiyat yaşam döngüsü `PREPARING → IN_TRANSIT → DELIVERED / CANCELLED`, yazdırılabilir İrsaliye ve Sevkiyat CSV).
-- **Üretim Sağlamlığı & Güvenlik:** `next.config.ts` güvenlik başlıkları (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`), özel 404/hata/yükleme sınırları (`not-found.tsx`, `error.tsx`, `loading.tsx`) ve `GET /api/health` sağlık kontrolü.
-- **Performans & Önbellek Mimarisi (`src/lib/repository/cached-repo.ts`, `GET /api/dashboard`):** Sıfır ek paketli bellek içi TTL önbellek + eşzamanlı istek birleştirme (in-flight deduplication) + mutasyon bazlı anlık geçersiz kılma (invalidation); Dashboard açılışında 7 ayrı çağrı yerine tek `/api/dashboard` isteğiyle tüm alt listelerin önbelleği ısınır. Ağır QR (`qrcode.react`), Komut Paleti, Kamera Tarayıcı ve modal bileşenleri `next/dynamic` ile yalnızca açıldıklarında yüklenir.
-- **Pre-Flight MRP & Yazıcı Bakım Saati (`src/lib/production/mrp.ts`):** İş emri açılırken yetersiz filament varsa engelleyici olmayan uyarı ve CIELAB eşleşmeli alternatif makara önerisi sunar; `/production` ekranında aktif işler için toplu eksik filament tablosu ve yazıcıların 300 saatlik bakım sayacı takip edilir.
-- **Finansal Kâr-Zarar & Nakit Akışı (`/finance`, `src/lib/finance/pnl.ts`):** `7G / 30G / 90G / Tümü` filtresiyle Gelir − COGS − Başarısız Baskı Fire Zararı = Net Kâr, tahsil edilen nakit vs. açık bayi alacağı, en kârlı parçalar/bayiler ve Excel uyumlu P&L CSV dışa aktarımı.
-- **`Ctrl+K` Komut Paleti & Sıfır Bağımlılıklı Kamera QR Tarayıcı:** Her ekrandan `Ctrl+K` / `⌘K` ile parça, makara, bayi, aktif iş, Depo Merkezi veya doğrudan QR kodu (`LC-PART-*` / `LC-*`) arayarak anında zıplayın; tarayıcının yerel `BarcodeDetector` API'si ile canlı kameradan QR okutun.
-- **PWA, JSON Yedekleme & CI/CD:** `src/app/manifest.ts` ile atölye telefon/tabletine ana ekran uygulaması olarak kurulabilir; `/settings` ekranından Demo çalışma alanı JSON olarak yedeklenip geri yüklenebilir; `.github/workflows/ci.yml` her push/PR'da tam doğrulama çalıştırır.
+- **Kimlik ve Şifre Güvenliği:** Rastgele salt'lı `scrypt` + sabit süreli (`timingSafeEqual`) doğrulama; güçlü şifre politikası (min. 8 karakter, harf + rakam, max. 128).
+- **Tek Kullanımlık Token'lar (`AuthToken`):** 32 bayt kriptografik token üretilir, veritabanında yalnızca **SHA-256 hash** saklanır (`24 sa` e-posta doğrulama, `1 sa` şifre sıfırlama). Şifre sıfırlamada mevcut veritabanı oturumları iptal edilir.
+- **Anti-Enumeration & Rate-Limiting:** Giriş, kayıt, doğrulama tekrar gönderimi ve şifre sıfırlama uç noktalarında kayan pencere (sliding-window) IP/e-posta hız sınırı ve sabit yanıt (`200`) uygulanır. Doğrulama durumu kontrolü yalnızca şifre doğrulandıktan sonra yapılır.
+- **Veri İzolasyonu (IDOR Koruması):** Tüm sunucu servisleri ve API rotaları `userId` kapsamlı sorgular ve atomik `prisma.$transaction` işlemleri kullanır.
+- **İstemci & Dışa Aktarım Güvenliği:** Open Redirect koruması (`sanitizeCallbackUrl`), HTML-escaped e-posta şablonları, `image/svg+xml` XSS engeli, Excel CSV Formula Injection (`=`, `+`, `-`, `@`) temizliği, `next.config.ts` güvenlik başlıkları ve **`npm audit` 0 CVE**.
 
 ---
 
@@ -103,74 +164,113 @@ Dilimlenmiş `.3mf` (Bambu Studio / OrcaSlicer) veya `.gcode` (Bambu / Orca / Pr
 
 ```mermaid
 flowchart LR
-  subgraph Client["Tarayıcı (Next.js App Router)"]
+  subgraph Client["Tarayıcı (Next.js 16 App Router)"]
     UI["Karanlık Tema UI\n(Tailwind v4 + Recharts)"]
     Parser[".3mf / .gcode Ayrıştırıcı\n(JSZip + fast-xml-parser)"]
-    Engine["7 Kalemli COGS Motoru\n(Saf TypeScript)"]
-    Repo["WorkspaceRepository Arayüzü"]
+    Engine["7 Kalemli COGS & Kanal Motoru\n(Saf TypeScript)"]
+    Cache["CachedWorkspaceRepository\n(TTL + In-Flight Dedup)"]
   end
 
-  subgraph Demo["İzole Demo Modu"]
-    Local["DemoLocalRepository\n(localStorage + Reset)"]
+  subgraph Server["Sunucu (Node.js Runtime)"]
+    Proxy["src/proxy.ts\n(Oturum Kapısı)"]
+    Auth["Auth.js v5\n(scrypt + AuthToken + Mailer)"]
+    API["Next.js Route Handlers\n(Zod + Rate-Limit + IDOR)"]
+    Service["Atomik Servis Katmanı\n(prisma.$transaction)"]
   end
 
-  subgraph Server["Canlı Sunucu (Node Runtime)"]
-    Auth["Auth.js v5\n(Split Config + scrypt)"]
-    API["Next.js API Route Handlers\n(Zod Doğrulama + IDOR Koruması)"]
-    Service["inventory-service\n(Atomik $transaction)"]
-    DB[("PostgreSQL\n(Prisma ORM)")]
+  subgraph Cloud["Neon PostgreSQL"]
+    Pool["Pooled Runtime\n(DATABASE_URL)"]
+    Direct["Direct Schema Push\n(DATABASE_URL_UNPOOLED)"]
   end
 
   UI --> Parser --> Engine
-  UI --> Repo
-  Repo -- "Demo Çerezi" --> Local
-  Repo -- "Oturumlu" --> API
+  UI --> Cache --> Proxy --> API
   API --> Auth
-  API --> Service --> DB
+  API --> Service --> Pool
+  Direct -. "prisma db push" .- Pool
 ```
+
+### Teknoloji Yığını
+
+| Katman             | Teknoloji                                                        |
+| ------------------ | ---------------------------------------------------------------- |
+| **Framework**      | Next.js 16.5 (App Router, `proxy.ts`, Turbopack) + React 19      |
+| **Dil**            | TypeScript 5.8 (`strict`)                                        |
+| **Stil & İkon**    | Tailwind CSS v4 + `class-variance-authority` + Lucide Icons      |
+| **Grafik & QR**    | Recharts (dynamic import) + `qrcode.react` + `BarcodeDetector`   |
+| **Dosya Okuma**    | `JSZip` + `fast-xml-parser` (tamamen istemci tarafında)          |
+| **Veritabanı**     | Neon PostgreSQL (pooled + direct) + Prisma ORM 6                 |
+| **Kimlik & Email** | Auth.js v5 (`Credentials` + GitHub/Google OAuth) + Resend API    |
+| **Doğrulama**      | Zod 4                                                            |
+| **Test & Kalite**  | Vitest 5 + Testing Library + ESLint 9 + Prettier + Husky + CI/CD |
 
 ---
 
 ## Klasör Yapısı
 
 ```text
-├── .github/workflows/ci.yml     # GitHub Actions CI (Prisma, typecheck, lint, format, test, build)
+├── .github/workflows/ci.yml        # GitHub Actions CI (Prisma, typecheck, lint, format, test, build)
+├── docs/screenshots/               # README ve portfolyo için canlı uygulama ekran görüntüleri
+├── neon.ts                         # Neon servis yapılandırması
 ├── prisma/
-│   ├── schema.prisma            # PostgreSQL veri modeli (Auth, AMS, Spool, Ledger, Project, PrintJob, Bayi & Teslimat)
-│   └── seed.ts                  # İdempotent canlı PostgreSQL demo verisi (demo@layercost.app / demo1234)
+│   ├── schema.prisma               # PostgreSQL veri modeli (pooled + directUrl)
+│   └── seed.ts                     # İdempotent yerel/test başlangıç verisi
 ├── public/
-│   ├── icon.svg                 # PWA uygulama ikonu
+│   ├── icon.svg                    # PWA uygulama ikonu
 │   └── samples/
-│       └── ornek-cok-renkli.3mf # 2 tablalı gerçek test/demo .3mf dosyası
-├── scripts/
-│   └── generate-sample-3mf.mjs  # Örnek .3mf dosyasını üreten Node betiği
+│       └── ornek-cok-renkli.3mf    # 2 tablalı örnek Bambu Studio dosyası
 ├── src/
-│   ├── auth.config.ts           # Edge-safe Auth.js v5 yapılandırması
-│   ├── auth.ts                  # Node runtime Auth.js v5 + PrismaAdapter
-│   ├── proxy.ts                 # Next.js 16 rota koruması + Demo modu geçişi
+│   ├── auth.config.ts              # Edge-uyumlu Auth.js v5 yapılandırması
+│   ├── auth.ts                     # Node runtime Auth.js + PrismaAdapter + doğrulama politikası
+│   ├── proxy.ts                    # Next.js 16 oturum tabanlı rota koruması
 │   ├── app/
-│   │   ├── manifest.ts          # PWA web manifest (standalone dark)
-│   │   ├── (marketing)/page.tsx # Açılış sayfası & Tek tık Demo CTA
-│   │   ├── (auth)/              # Giriş & Kayıt sayfaları
-│   │   ├── (dashboard)/         # Dashboard, Finance, Production, Warehouse, Calculator, Projects, Partners, Deliveries, Jobs, Spools, AMS, Supplies, Settings
-│   │   ├── p/[qrToken]/page.tsx # 3 Aşamalı mobil Parça QR üretim & dağıtım ekranı
-│   │   ├── s/[qrToken]/page.tsx # Mobil Makara QR hızlı düşüm ekranı
-│   │   └── api/                 # RESTful Next.js Route Handlers
-│   ├── components/              # UI primitifleri, Komut Paleti, Kamera QR, AMS, Hesaplayıcı ve Grafikler
-│   ├── hooks/use-workspace.tsx  # ApiRepository / DemoLocalRepository seçici provider + JSON yedekleme
+│   │   ├── manifest.ts             # PWA web manifest (standalone dark)
+│   │   ├── (marketing)/page.tsx    # Açılış sayfası
+│   │   ├── (auth)/                 # Login, Register, Verify Email, Forgot & Reset Password
+│   │   ├── (dashboard)/            # Dashboard, Finance, Production, Warehouse, Calculator, Projects, Partners, Deliveries, Jobs, Spools, AMS, Supplies, Settings
+│   │   ├── p/[qrToken]/page.tsx    # 3 aşamalı mobil Parça QR ekranı
+│   │   ├── s/[qrToken]/page.tsx    # Mobil Makara QR hızlı düşüm ekranı
+│   │   └── api/                    # RESTful Route Handlers (auth, dashboard, spools, jobs, partners, health)
+│   ├── components/                 # UI primitifleri, Auth, Komut Paleti, Kamera QR, AMS, Hesaplayıcı ve Grafikler
+│   ├── hooks/use-workspace.tsx     # Önbellekli ApiRepository provider
 │   └── lib/
-│       ├── costing/             # 7 kalemli COGS, toplu üretim ve teklif motorları
-│       ├── production/          # Üretim modülü: Pre-Flight MRP, bakım saati, COGS & slicer barrel
-│       ├── warehouse/           # Depo modülü: Mamul + Hammadde özet motoru ve stok servisleri
-│       ├── distribution/        # Dağıtım modülü: Bayi, konsinye ve teslimat yaşam döngüsü barrel
-│       ├── finance/             # P&L ve nakit akışı analiz motoru
-│       ├── qr/                  # QR token ve URL çözümleyici
-│       ├── export/              # UTF-8 BOM + Formula Injection korumalı CSV dışa aktarıcı
-│       ├── slicer/              # .3mf / .gcode ayrıştırıcıları, CIELAB eşleştirici
-│       ├── validators/          # Zod şemaları (XSS/boyut korumalı)
-│       ├── repository/          # Demo ve API repository implementasyonları
-│       └── services/            # Atomik envanter, üretim ve teslimat servisleri
+│       ├── auth/                   # AuthToken (SHA-256), doğrulama politikası, Open Redirect koruması
+│       ├── email/                  # Resend HTTP API mailer & XSS korumalı Türkçe şablonlar
+│       ├── costing/                # 7 kalemli COGS, 4 kanallı fiyat, toplu üretim ve teklif motorları
+│       ├── production/             # Pre-Flight MRP, bakım saati ve üretim yardımcıları
+│       ├── warehouse/              # Depo varlık özeti, tedarik listesi ve makara durum mantığı
+│       ├── distribution/           # Bayi, konsinye ve teslimat yaşam döngüsü
+│       ├── finance/                # P&L ve nakit akışı analiz motoru
+│       ├── export/                 # UTF-8 BOM + Formula Injection korumalı CSV dışa aktarıcı
+│       ├── slicer/                 # .3mf / .gcode ayrıştırıcıları ve CIELAB eşleştirici
+│       ├── validators/             # Zod şemaları
+│       ├── repository/             # ApiRepository ve TTL önbellek katmanı
+│       └── services/               # Atomik envanter, üretim ve teslimat servisleri
 ```
+
+---
+
+## Kalite Kapıları ve Test Stratejisi (TDD)
+
+Projede **56 test dosyasında 152 otomatik test** (Vitest + Testing Library) bulunur. Testler; sınır durumlarına, muhasebe kurallarına ve güvenlik senaryolarına odaklanır:
+
+| Modül                    | Test Dosyaları                               | Doğrulanan Kritik Kurallar                                                                               |
+| ------------------------ | -------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| COGS & Kanal Fiyatlama   | `costing/engine.test.ts`, `channels.test.ts` | 7 kalem hesabı, brüt/net komisyon cebirsel özdeşliği, 4 satış kanalı, `>=%100` marj taşma koruması       |
+| `.3mf` & `.gcode` Okuma  | `parse-3mf.test.ts`, `parse-gcode.test.ts`   | Çoklu tabla XML, purge gramajı, PNG çıkarımı, gerçek örnek `.3mf` okuma, Bambu/Orca/Prusa yorum blokları |
+| CIELAB Eşleştirici       | `src/lib/slicer/color-match.test.ts`         | Aynı materyal önceliği, en yakın $\Delta E$ renk, yüksek stok tie-break, `EMPTY/ARCHIVED` elemesi        |
+| Zod & Şifre Güvenliği    | `schemas.test.ts`, `password.test.ts`        | `image/svg+xml` XSS reddi, `45 KB` sınırı, güçlü şifre, `scrypt` + `timingSafeEqual`                     |
+| Auth Token & Mailer      | `auth-tokens.test.ts`, `mailer.test.ts`      | SHA-256 hash, tek kullanımlık token, Resend API / konsol fallback, HTML-escape ve Open Redirect koruması |
+| Auth Akışları            | `auth.test.ts`, `auth-flows.test.ts`         | Opsiyonel/zorunlu doğrulama politikası, anti-enumeration `200`, rate-limit `429`, atomik şifre sıfırlama |
+| MRP, Depo & Önbellek     | `mrp.test.ts`, `warehouse/*.test.ts`         | Eksik filament hesabı, alternatif makara, mamul+hammadde varlık özeti, TTL önbellek & in-flight dedup    |
+| Finans P&L & CSV Export  | `finance/pnl.test.ts`, `export/csv.test.ts`  | `7d/30d/90d/all` P&L hesabı, fire zararı, UTF-8 BOM + `;` ayraç + Excel Formula Injection koruması       |
+| Sunucu Servisleri & IDOR | `src/lib/services/*.test.ts`                 | `userId` izolasyonu, atomik stok düşümü/iade, çift iade engeli, sevkiyat yaşam döngüsü                   |
+| UI Bileşenleri & Sayfa   | `*.test.tsx`                                 | `.3mf` yükleme/tabla değişimi, Sanal AMS, Parça/Makara QR, Depo Merkezi, `Ctrl+K` palet, Auth ekranları  |
+
+### Git Hook'ları (Husky + lint-staged)
+
+- **`pre-commit`:** Değişen dosyalarda `eslint --max-warnings=0 --fix`, `prettier --write` ve `vitest related --run`.
+- **`pre-push`:** `npm run typecheck && npm run lint && npm run test` — tüm kontroller sıfır hata/uyarı ile geçmeden push engellenir.
 
 ---
 
@@ -178,9 +278,8 @@ flowchart LR
 
 ### Gereksinimler
 
-- Node.js `>= 20`
-- npm `>= 10`
-- (İsteğe bağlı) Canlı veritabanı modu için PostgreSQL (Neon / Supabase / yerel)
+- Node.js `>= 20` ve npm `>= 10`
+- PostgreSQL veritabanı (önerilen: [Neon](https://neon.tech) — pooled `DATABASE_URL` + direct `DATABASE_URL_UNPOOLED`)
 
 ### Adımlar
 
@@ -195,56 +294,38 @@ npm install
 # 3. Ortam değişkenlerini hazırlayın
 cp .env.example .env
 
-# 4. Prisma istemcisini üretin
+# 4. Prisma istemcisini doğrulayın ve üretin
 npm run prisma:validate
 npm run prisma:generate
 
-# (Canlı PostgreSQL bağladıysanız şemayı uygulayın ve örnek veriyi yükleyin)
-# npx prisma migrate dev --name init
-# npm run db:seed   # demo@layercost.app / demo1234
+# 5. Şemayı PostgreSQL'e uygulayın (isteğe bağlı örnek veri için db:seed)
+npx prisma db push
+# npm run db:seed
 
-# 5. Geliştirme sunucusunu başlatın
+# 6. Geliştirme sunucusunu başlatın
 npm run dev
 ```
 
-Tarayıcıda `http://localhost:3000` adresini açıp **"Tek Tıkla Demo Modunu Başlat"** butonuyla veritabanı bağlantısı olmadan tüm özellikleri deneyebilirsiniz.
+### Temel Ortam Değişkenleri
 
----
-
-## Kalite Kapıları ve Test Stratejisi (TDD)
-
-Projede her çekirdek modül için **sınır durumları, muhasebe kuralları ve güvenlik (XSS/IDOR)** doğrulamalarına odaklanan Vitest + Testing Library testleri bulunur:
-
-| Modül                    | Test Dosyası                                 | Doğrulanan Kritik Kurallar                                                                                  |
-| ------------------------ | -------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| COGS & Fiyatlandırma     | `src/lib/costing/engine.test.ts`             | 7 kalem hesabı, brüt/net komisyon cebirsel özdeşliği, `>=%100` marj koruması, sıfır süre/ömür               |
-| `.3mf` Ayrıştırıcı       | `src/lib/slicer/parse-3mf.test.ts`           | Çoklu tabla, tek tabla XML, purge gramajı, PNG çıkarımı, gerçek örnek `.3mf` okuma, bozuk ZIP hatası        |
-| `.gcode` Ayrıştırıcı     | `src/lib/slicer/parse-gcode.test.ts`         | Bambu/Orca/PrusaSlicer başlık/dipnot varyantları, gömülü thumbnail, boş dosya reddi                         |
-| CIELAB Eşleştirici       | `src/lib/slicer/color-match.test.ts`         | Aynı materyal önceliği, en yakın ΔE renk, yüksek stok tie-break, `EMPTY/ARCHIVED` elemesi                   |
-| Zod Doğrulayıcılar       | `src/lib/validators/schemas.test.ts`         | `image/svg+xml` XSS reddi, `45 KB` sınırı, HEX, negatif ağırlık, `FAILED %1–100` kuralı                     |
-| Şifre Güvenliği          | `src/lib/password.test.ts`                   | `scrypt` rastgele salt, `timingSafeEqual`, bozuk hash reddi                                                 |
-| Demo Repository          | `src/lib/repository/demo-repo.test.ts`       | `ACTIVE→LOW→EMPTY`, 1-makara-1-slot, hayalet gramsız iade, konsinye/tahsilat, JSON yedekleme/geri yükleme   |
-| Pre-Flight MRP           | `src/lib/production/mrp.test.ts`             | Tek iş ve toplu aktif iş filament eksikliği, CIELAB alternatif makara önerisi, yazıcı bakım saati sayacı    |
-| Finansal P&L             | `src/lib/finance/pnl.test.ts`                | `7d/30d/90d/all` dönem filtresi, Gelir−COGS−Fire Zararı, geri alınan baskı dışlaması, parça/bayi sıralaması |
-| CSV Dışa Aktarma         | `src/lib/export/csv.test.ts`                 | UTF-8 BOM, `;` ayraç, Excel Formula Injection (`=`, `+`, `-`, `@`) koruması, P&L ve bayi CSV çıktıları      |
-| Sunucu Servisleri        | `src/lib/services/*.test.ts`                 | IDOR koruması, atomik stok düşümü/iade, teslimat aşamaları (`PREPARING→IN_TRANSIT→DELIVERED/CANCELLED`)     |
-| Depo, Tedarik & Önbellek | `warehouse/*.test.ts`, `cached-repo.test.ts` | Mamul+Hammadde varlık hesabı, MRP+kritik tedarik listesi, TTL önbellek, in-flight dedup, invalidation       |
-| Çok Kanallı Fiyatlama    | `src/lib/costing/channels.test.ts`           | Doğrudan, Etsy, Trendyol/HB ve Konsinye kanal fiyatları, brüt/net marj özdeşliği, taşma koruması            |
-| UI Bileşenleri           | `*.test.tsx`                                 | `.3mf` yükleme/tabla değişimi, Sanal AMS, Makara/Parça QR, Depo Merkezi (`/warehouse`), `Ctrl+K` palet      |
-
-### Git Hook'ları (Husky + lint-staged)
-
-- **`pre-commit`:** Değişen dosyalarda `eslint --max-warnings=0 --fix`, `prettier --write` ve `vitest related --run`.
-- **`pre-push`:** `npm run typecheck && npm run lint && npm run test` — tüm kontroller sıfır hata ve sıfır uyarıyla geçmeden push yapılmasına izin verilmez.
+| Değişken                     | Zorunlu | Açıklama                                                                |
+| ---------------------------- | :-----: | ----------------------------------------------------------------------- |
+| `DATABASE_URL`               |  Evet   | Neon / PostgreSQL çalışma zamanı bağlantı adresi (pooled önerilir)      |
+| `DATABASE_URL_UNPOOLED`      |  Evet   | Prisma `directUrl` şema push / migration bağlantı adresi                |
+| `AUTH_SECRET`                |  Evet   | Auth.js oturum şifreleme anahtarı (`openssl rand -base64 32`)           |
+| `AUTH_URL`                   |  Evet   | Uygulamanın tam URL'si (ör. `http://localhost:3000`)                    |
+| `REQUIRE_EMAIL_VERIFICATION` |  Hayır  | `"false"` (varsayılan, isteğe bağlı) veya `"true"` (girişte zorunlu)    |
+| `RESEND_API_KEY`             |  Hayır  | Tanımlı değilse geliştirme modunda e-posta bağlantıları konsola yazılır |
+| `EMAIL_FROM`                 |  Hayır  | Doğrulanmış gönderen e-posta adresi                                     |
 
 ### Faydalı Komutlar
 
 ```bash
-npm run dev           # Geliştirme sunucusu
+npm run dev           # Geliştirme sunucusu (Turbopack)
 npm run typecheck     # TypeScript strict tip kontrolü
 npm run lint          # ESLint 9 kontrolü (--max-warnings=0)
 npm run format:check  # Prettier biçim kontrolü
-npm run test          # Vitest test paketi
+npm run test          # Vitest test paketi (56 dosya / 152 test)
 npm run build         # Next.js production derlemesi
 ```
 
@@ -252,4 +333,4 @@ npm run build         # Next.js production derlemesi
 
 ## Lisans
 
-Bu proje portfolyo ve eğitim amaçlı geliştirilmiştir. MIT lisansı altında sunulmaktadır.
+Bu proje portfolyo ve eğitim amaçlı geliştirilmiştir. **MIT** lisansı altında sunulmaktadır.

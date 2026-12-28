@@ -39,13 +39,36 @@ export const thumbnailDataUrlSchema = z
     'Önizleme görseli yalnızca base64 WebP, PNG veya JPEG olabilir.',
   );
 
+export const strongPasswordSchema = z
+  .string()
+  .min(8, 'Şifre en az 8 karakter olmalıdır.')
+  .max(128, 'Şifre en fazla 128 karakter olabilir.')
+  .refine(
+    (v) => /[A-Za-zÇĞİÖŞÜçğıöşü]/.test(v) && /\d/.test(v),
+    'Şifre en az bir harf ve bir rakam içermelidir.',
+  );
+
 export const registerSchema = z.object({
   name: z.string().trim().min(2, 'Ad en az 2 karakter olmalıdır.').max(80),
-  email: z.string().trim().email('Geçerli bir e-posta adresi girin.'),
-  password: z
-    .string()
-    .min(6, 'Şifre en az 6 karakter olmalıdır.')
-    .max(128, 'Şifre en fazla 128 karakter olabilir.'),
+  email: z.string().trim().email('Geçerli bir e-posta adresi girin.').max(254),
+  password: strongPasswordSchema,
+});
+
+export const verifyEmailSchema = z.object({
+  token: z.string().trim().min(16, 'Geçersiz doğrulama bağlantısı.').max(256),
+});
+
+export const resendVerificationSchema = z.object({
+  email: z.string().trim().email('Geçerli bir e-posta adresi girin.').max(254),
+});
+
+export const forgotPasswordSchema = z.object({
+  email: z.string().trim().email('Geçerli bir e-posta adresi girin.').max(254),
+});
+
+export const resetPasswordSchema = z.object({
+  token: z.string().trim().min(16, 'Geçersiz sıfırlama bağlantısı.').max(256),
+  password: strongPasswordSchema,
 });
 
 export const httpUrlSchema = z

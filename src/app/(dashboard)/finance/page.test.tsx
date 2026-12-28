@@ -3,6 +3,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ToastProvider } from '@/components/ui/toast-provider';
 import { WorkspaceProvider } from '@/hooks/use-workspace';
+import { createInMemoryRepository } from '@/test/in-memory-repo';
 import FinancePage from './page';
 
 vi.mock('next/navigation', () => ({
@@ -25,7 +26,7 @@ describe('FinancePage (Finansal Kâr-Zarar ve Nakit Akışı)', () => {
 
     render(
       <ToastProvider>
-        <WorkspaceProvider initialIsDemo={true}>
+        <WorkspaceProvider repository={createInMemoryRepository()}>
           <FinancePage />
         </WorkspaceProvider>
       </ToastProvider>,

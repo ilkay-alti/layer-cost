@@ -19,6 +19,7 @@ async function main() {
     data: {
       name: 'Demo 3D Atölye',
       email: demoEmail,
+      emailVerified: new Date(),
       passwordHash,
       settings: {
         create: {

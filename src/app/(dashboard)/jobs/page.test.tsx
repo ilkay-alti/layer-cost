@@ -3,6 +3,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ToastProvider } from '@/components/ui/toast-provider';
 import { WorkspaceProvider } from '@/hooks/use-workspace';
+import { createInMemoryRepository } from '@/test/in-memory-repo';
 import JobsPage from './page';
 
 vi.mock('next/navigation', () => ({
@@ -19,7 +20,7 @@ describe('JobsPage (Baskı Geçmişi, Filtreleme ve Stok İadesi)', () => {
     const user = userEvent.setup();
     render(
       <ToastProvider>
-        <WorkspaceProvider initialIsDemo={true}>
+        <WorkspaceProvider repository={createInMemoryRepository()}>
           <JobsPage />
         </WorkspaceProvider>
       </ToastProvider>,

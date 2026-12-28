@@ -3,6 +3,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ToastProvider } from '@/components/ui/toast-provider';
 import { WorkspaceProvider } from '@/hooks/use-workspace';
+import { createInMemoryRepository } from '@/test/in-memory-repo';
 import ProductionPipelinePage from './page';
 
 vi.mock('next/navigation', () => ({
@@ -19,7 +20,7 @@ describe('ProductionPipelinePage (Kanban Üretim Hattı, MRP ve Bakım Saati)', 
     const user = userEvent.setup();
     render(
       <ToastProvider>
-        <WorkspaceProvider initialIsDemo={true}>
+        <WorkspaceProvider repository={createInMemoryRepository()}>
           <ProductionPipelinePage />
         </WorkspaceProvider>
       </ToastProvider>,

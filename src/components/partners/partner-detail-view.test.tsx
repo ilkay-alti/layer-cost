@@ -3,7 +3,7 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { PartnerDetailView } from './partner-detail-view';
-import { createDemoRepository } from '@/lib/repository/demo-repo';
+import { createInMemoryRepository } from '@/test/in-memory-repo';
 import type { PartnerDetailDTO, ProjectDTO } from '@/lib/repository/types';
 
 function PartnerHarness({
@@ -13,7 +13,7 @@ function PartnerHarness({
 }: {
   initialDetail: PartnerDetailDTO;
   initialProjects: ProjectDTO[];
-  repo: ReturnType<typeof createDemoRepository>;
+  repo: ReturnType<typeof createInMemoryRepository>;
 }) {
   const [detail, setDetail] = useState(initialDetail);
   const [projects, setProjects] = useState(initialProjects);
@@ -46,7 +46,7 @@ describe('PartnerDetailView (Konsinye Satış Bildirimi & Ödeme Tahsilatı)', (
   it('satış bildirimiyle bekleyen alacağı artırır, tahsilatla sıfırlar', async () => {
     window.localStorage.clear();
     const user = userEvent.setup();
-    const repo = createDemoRepository();
+    const repo = createInMemoryRepository();
     const [detail, projects] = await Promise.all([
       repo.getPartnerDetail('partner-kadikoy'),
       repo.listProjects(),

@@ -1,10 +1,10 @@
-import type { WorkspaceSnapshot } from './types';
+import type { WorkspaceSnapshot } from '@/lib/repository/types';
 
 function daysAgo(days: number): string {
   return new Date(Date.now() - days * 86_400_000).toISOString();
 }
 
-export function createDemoSeed(): WorkspaceSnapshot {
+export function createTestSeed(): WorkspaceSnapshot {
   return {
     settings: {
       currency: 'TRY',

@@ -23,7 +23,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="tr" className="dark">
       <body className="min-h-screen bg-[#09090b] font-sans text-[#fafafa] antialiased selection:bg-amber-500/30 selection:text-amber-100">
         <ToastProvider>
-          <WorkspaceProvider initialIsDemo={false}>{children}</WorkspaceProvider>
+          <WorkspaceProvider>{children}</WorkspaceProvider>
         </ToastProvider>
       </body>
     </html>

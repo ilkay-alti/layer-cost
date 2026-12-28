@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { computeFinancialPnl } from './pnl';
-import { createDemoSeed } from '@/lib/repository/demo-seed';
+import { createTestSeed } from '@/test/fixtures';
 import { computePartnerSummary } from '@/lib/services/production-partner-service';
 
 describe('Finansal Kâr-Zarar (P&L) ve Nakit Akışı motoru', () => {
   it('gelir, üretim COGS, başarısız baskı fire zararı ve net kârı doğru hesaplar', () => {
-    const seed = createDemoSeed();
+    const seed = createTestSeed();
     const partners = seed.partners.map((p) => {
       const deliveries = seed.partnerDeliveries.filter((d) => d.partnerId === p.id);
       const sales = seed.partnerSales.filter((s) => s.partnerId === p.id);
@@ -60,7 +60,7 @@ describe('Finansal Kâr-Zarar (P&L) ve Nakit Akışı motoru', () => {
   });
 
   it('tarih aralığı filtresi (7d) eski kayıtları hariç tutar', () => {
-    const seed = createDemoSeed();
+    const seed = createTestSeed();
     const partners = seed.partners.map((p) => ({
       ...p,
       summary: computePartnerSummary([], [], [], []),

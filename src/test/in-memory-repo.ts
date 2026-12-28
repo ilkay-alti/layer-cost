@@ -1,5 +1,6 @@
 import { computePartnerSummary } from '@/lib/services/production-partner-service';
-import { createDemoSeed } from './demo-seed';
+import { createTestSeed } from './fixtures';
+import { computeSpoolStatus } from '@/lib/warehouse/spool-status';
 import type {
   AdjustProductStockInput,
   AdjustSpoolInput,
@@ -26,7 +27,6 @@ import type {
   ReturnPartnerStockInput,
   SalesPartnerDTO,
   SpoolDTO,
-  SpoolStatus,
   SpoolTransactionDTO,
   SupplyItemDTO,
   TransitionDeliveryInput,
@@ -34,78 +34,20 @@ import type {
   UserSettingsDTO,
   WorkspaceRepository,
   WorkspaceSnapshot,
-} from './types';
-
-const STORAGE_KEY = 'layercost_demo_workspace_v3';
+} from '@/lib/repository/types';
 
 function createId(prefix: string): string {
   const rand = Math.random().toString(36).slice(2, 9);
   return `${prefix}-${Date.now().toString(36)}-${rand}`;
 }
 
-export function computeSpoolStatus(
-  remainingGrams: number,
-  spoolThreshold: number | null | undefined,
-  globalThreshold: number,
-  currentStatus?: SpoolStatus,
-): SpoolStatus {
-  if (currentStatus === 'ARCHIVED') return 'ARCHIVED';
-  if (remainingGrams <= 0) return 'EMPTY';
-  const threshold = spoolThreshold ?? globalThreshold;
-  if (remainingGrams <= threshold) return 'LOW';
-  return 'ACTIVE';
-}
+export function createInMemoryRepository(): WorkspaceRepository {
+  let memoryState: WorkspaceSnapshot = createTestSeed();
 
-export interface DemoWorkspaceRepository extends WorkspaceRepository {
-  resetDemo(): void;
-  exportDemoJson(): string;
-  importDemoJson(rawJson: string): void;
-}
-
-export function createDemoRepository(): DemoWorkspaceRepository {
-  let memoryState: WorkspaceSnapshot | null = null;
-  let cachedRaw: string | null = null;
-
-  const read = (): WorkspaceSnapshot => {
-    if (typeof window === 'undefined') {
-      if (!memoryState) memoryState = createDemoSeed();
-      return memoryState;
-    }
-    try {
-      const raw = window.localStorage.getItem(STORAGE_KEY);
-      if (raw && raw === cachedRaw && memoryState) {
-        return memoryState;
-      }
-      if (!raw) {
-        const seed = createDemoSeed();
-        const serialized = JSON.stringify(seed);
-        window.localStorage.setItem(STORAGE_KEY, serialized);
-        cachedRaw = serialized;
-        memoryState = seed;
-        return seed;
-      }
-      const parsed = JSON.parse(raw) as WorkspaceSnapshot;
-      cachedRaw = raw;
-      memoryState = parsed;
-      return parsed;
-    } catch {
-      const seed = createDemoSeed();
-      memoryState = seed;
-      cachedRaw = null;
-      return seed;
-    }
-  };
+  const read = (): WorkspaceSnapshot => memoryState;
 
   const commit = (snapshot: WorkspaceSnapshot): void => {
     memoryState = snapshot;
-    if (typeof window === 'undefined') return;
-    try {
-      const serialized = JSON.stringify(snapshot);
-      window.localStorage.setItem(STORAGE_KEY, serialized);
-      cachedRaw = serialized;
-    } catch {
-      // Depolama kotası dolarsa bellekte devam et
-    }
   };
 
   const buildPrinterUnits = (printerId: string, amsUnitCount: number): AmsUnitDTO[] => {
@@ -197,91 +139,6 @@ export function createDemoRepository(): DemoWorkspaceRepository {
   };
 
   return {
-    resetDemo(): void {
-      const seed = createDemoSeed();
-      commit(seed);
-    },
-
-    exportDemoJson(): string {
-      return JSON.stringify(read(), null, 2);
-    },
-
-    importDemoJson(rawJson: string): void {
-      if (rawJson.length > 5_000_000) {
-        throw new Error('Yedek dosyası boyutu güvenlik sınırını (5 MB) aşıyor.');
-      }
-
-      let hasDangerousKey = false;
-      let parsed: unknown;
-      try {
-        parsed = JSON.parse(rawJson, (key, value: unknown) => {
-          if (key === '__proto__' || key === 'constructor' || key === 'prototype') {
-            hasDangerousKey = true;
-            return undefined;
-          }
-          return value;
-        });
-      } catch {
-        throw new Error('Geçersiz JSON dosyası. Lütfen geçerli bir LayerCost yedeği seçin.');
-      }
-
-      if (hasDangerousKey) {
-        throw new Error('Yedek dosyası güvenlik dışı anahtar içeriyor.');
-      }
-
-      if (!parsed || typeof parsed !== 'object') {
-        throw new Error('Yedek dosyası LayerCost formatıyla uyumlu değil.');
-      }
-
-      const candidate = parsed as Record<string, unknown>;
-      const requiredArrays = [
-        'printers',
-        'spools',
-        'transactions',
-        'supplies',
-        'projects',
-        'jobs',
-        'productStockTxs',
-        'partners',
-        'partnerStocks',
-        'partnerDeliveries',
-        'partnerSales',
-        'partnerPayments',
-      ];
-
-      const hasSettings =
-        Boolean(candidate.settings) &&
-        typeof candidate.settings === 'object' &&
-        typeof (candidate.settings as Record<string, unknown>).currency === 'string';
-
-      const arraysValid = requiredArrays.every((key) => Array.isArray(candidate[key]));
-      if (!hasSettings || !arraysValid) {
-        throw new Error('Yedek dosyası eksik veya LayerCost şemasıyla uyumlu değil.');
-      }
-
-      const safeSnapshot = structuredClone(candidate as unknown as WorkspaceSnapshot);
-      const safeThumbPrefix = /^data:image\/(png|jpeg|webp);base64,/i;
-      for (const proj of safeSnapshot.projects) {
-        if (proj.thumbnailDataUrl && !safeThumbPrefix.test(proj.thumbnailDataUrl)) {
-          proj.thumbnailDataUrl = null;
-        }
-      }
-      for (const sup of safeSnapshot.supplies) {
-        if (sup.supplierUrl) {
-          try {
-            const url = new URL(sup.supplierUrl);
-            if (url.protocol !== 'https:' && url.protocol !== 'http:') {
-              sup.supplierUrl = null;
-            }
-          } catch {
-            sup.supplierUrl = null;
-          }
-        }
-      }
-
-      commit(safeSnapshot);
-    },
-
     async getSettings(): Promise<UserSettingsDTO> {
       return { ...read().settings };
     },

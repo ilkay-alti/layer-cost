@@ -6,7 +6,6 @@ vi.mock('@/auth', () => ({
 }));
 
 import { handleApiError } from '@/lib/api-helpers';
-import { createDemoRepository } from '@/lib/repository/demo-repo';
 import { createSlidingWindowRateLimiter, extractClientIp } from '@/lib/security/rate-limit';
 import {
   createPrintJobWithDeduction,
@@ -206,31 +205,31 @@ describe('Güvenlik Regresyon Testleri (OWASP / IDOR / XSS / DoS / Rate Limit)',
     await expect(parse3mfBuffer(zipBytes, 'bomb.3mf')).rejects.toThrow(/fazla dosya içeriyor/i);
   });
 
-  it('importDemoJson prototip kirliliğini (__proto__) reddeder ve SVG/javascript: içeriklerini temizler', async () => {
-    window.localStorage.clear();
-    const repo = createDemoRepository();
-    const validRaw = repo.exportDemoJson();
+  it('sanitizeCallbackUrl Open Redirect saldırılarını engeller ve güvenli göreceli yolları korur', async () => {
+    const { sanitizeCallbackUrl } = await import('@/lib/auth/callback-url');
+    expect(sanitizeCallbackUrl('/dashboard')).toBe('/dashboard');
+    expect(sanitizeCallbackUrl('/projects?tab=stock')).toBe('/projects?tab=stock');
+    expect(sanitizeCallbackUrl('https://evil.example/phish')).toBe('/dashboard');
+    expect(sanitizeCallbackUrl('//evil.example/phish')).toBe('/dashboard');
+    expect(sanitizeCallbackUrl('/\\evil.example')).toBe('/dashboard');
+    expect(sanitizeCallbackUrl('javascript:alert(1)')).toBe('/dashboard');
+    expect(sanitizeCallbackUrl(null)).toBe('/dashboard');
+  });
 
-    // Prototip kirliliği payload'ı
-    const polluted = `{"__proto__":{"polluted":true},${validRaw.slice(1)}`;
-    expect(() => repo.importDemoJson(polluted)).toThrow(/güvenlik dışı anahtar/i);
+  it('e-posta şablonları HTML-escape uygular ve auth token hash tek yönlüdür', async () => {
+    const { buildVerificationEmail } = await import('@/lib/email/templates');
+    const { generateRawAuthToken, hashAuthToken } = await import('@/lib/auth/auth-tokens');
 
-    // 5 MB üstü DoS payload'ı
-    expect(() => repo.importDemoJson(' '.repeat(5_000_001))).toThrow(/5 MB/i);
+    const rendered = buildVerificationEmail({
+      name: '<script>alert("xss")</script>',
+      verifyUrl: 'https://layercost.app/verify-email?token=abc',
+    });
+    expect(rendered.html).not.toContain('<script>');
+    expect(rendered.html).toContain('&lt;script&gt;');
 
-    // SVG thumbnail ve javascript: supplierUrl içeren geçerli şema -> temizlenerek alınmalı
-    const parsed = JSON.parse(validRaw) as {
-      projects: Array<{ thumbnailDataUrl: string | null }>;
-      supplies: Array<{ supplierUrl: string | null }>;
-    };
-    parsed.projects[0]!.thumbnailDataUrl = 'data:image/svg+xml;base64,PHN2Zy8+';
-    parsed.supplies[0]!.supplierUrl = 'javascript:alert(1)';
-
-    repo.importDemoJson(JSON.stringify(parsed));
-    const projectsAfter = await repo.listProjects();
-    const suppliesAfter = await repo.listSupplies();
-
-    expect(projectsAfter.some((p) => p.thumbnailDataUrl?.includes('svg+xml'))).toBe(false);
-    expect(suppliesAfter.some((s) => s.supplierUrl?.startsWith('javascript:'))).toBe(false);
+    const raw = generateRawAuthToken();
+    const hashed = hashAuthToken(raw);
+    expect(hashed).toMatch(/^[0-9a-f]{64}$/);
+    expect(hashed).not.toBe(raw);
   });
 });

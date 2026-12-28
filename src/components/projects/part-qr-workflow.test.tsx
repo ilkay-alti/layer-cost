@@ -3,7 +3,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { PartQrWorkflow } from './part-qr-workflow';
-import { createDemoRepository } from '@/lib/repository/demo-repo';
+import { createInMemoryRepository } from '@/test/in-memory-repo';
 import type { PartQrPayloadDTO, SalesPartnerDTO, SpoolDTO } from '@/lib/repository/types';
 
 function WorkflowHarness({
@@ -15,7 +15,7 @@ function WorkflowHarness({
   initialPayload: PartQrPayloadDTO;
   partners: SalesPartnerDTO[];
   spools: SpoolDTO[];
-  repo: ReturnType<typeof createDemoRepository>;
+  repo: ReturnType<typeof createInMemoryRepository>;
 }) {
   const [payload, setPayload] = useState(initialPayload);
   const reload = async () => {
@@ -64,7 +64,7 @@ describe('PartQrWorkflow (3 Aşamalı QR Akışı: Üretim / Dağıtım / Teslim
   it('Üretim sekmesinde baskıyı tamamlar, Teslimat sekmesinde yoldaki sevkiyatı teslim eder', async () => {
     window.localStorage.clear();
     const user = userEvent.setup();
-    const repo = createDemoRepository();
+    const repo = createInMemoryRepository();
     const [payload, partners, spools] = await Promise.all([
       repo.getProjectByQr('LC-PART-ORG-01'),
       repo.listPartners(),

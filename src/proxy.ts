@@ -22,10 +22,20 @@ const PROTECTED_PREFIXES = [
   '/p/',
 ];
 
-export const DEMO_COOKIE_NAME = 'layercost_demo';
+const AUTH_ONLY_GUEST_PATHS = new Set([
+  '/login',
+  '/register',
+  '/forgot-password',
+  '/reset-password',
+]);
 
 export const proxy = auth((req) => {
   const { pathname, search } = req.nextUrl;
+
+  if (AUTH_ONLY_GUEST_PATHS.has(pathname) && req.auth?.user) {
+    return NextResponse.redirect(new URL('/dashboard', req.nextUrl.origin));
+  }
+
   const isProtected = PROTECTED_PREFIXES.some(
     (prefix) =>
       pathname === prefix || pathname.startsWith(`${prefix}/`) || pathname.startsWith(prefix),
@@ -35,8 +45,7 @@ export const proxy = auth((req) => {
     return NextResponse.next();
   }
 
-  const isDemo = req.cookies.get(DEMO_COOKIE_NAME)?.value === '1';
-  if (req.auth?.user || isDemo) {
+  if (req.auth?.user) {
     return NextResponse.next();
   }
 
@@ -49,6 +58,10 @@ export default proxy;
 
 export const config = {
   matcher: [
+    '/login',
+    '/register',
+    '/forgot-password',
+    '/reset-password',
     '/dashboard/:path*',
     '/finance/:path*',
     '/calculator/:path*',

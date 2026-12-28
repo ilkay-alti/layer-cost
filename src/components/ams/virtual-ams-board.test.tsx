@@ -3,7 +3,7 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { VirtualAmsBoard } from './virtual-ams-board';
-import { createDemoRepository } from '@/lib/repository/demo-repo';
+import { createInMemoryRepository } from '@/test/in-memory-repo';
 import type { PrinterDTO, SpoolDTO } from '@/lib/repository/types';
 
 function BoardHarness({
@@ -31,7 +31,7 @@ function BoardHarness({
 describe('VirtualAmsBoard bileşeni', () => {
   it('bir makarayı boş slota monte eder ve eski slottan otomatik taşır', async () => {
     const user = userEvent.setup();
-    const repo = createDemoRepository();
+    const repo = createInMemoryRepository();
     const printers = await repo.listPrinters();
     const spools = await repo.listSpools();
 

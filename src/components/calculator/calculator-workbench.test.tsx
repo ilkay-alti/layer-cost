@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { CalculatorWorkbench } from './calculator-workbench';
-import { createDemoSeed } from '@/lib/repository/demo-seed';
+import { createTestSeed } from '@/test/fixtures';
 
 describe('CalculatorWorkbench bileşeni', () => {
   afterEach(() => {
@@ -13,7 +13,7 @@ describe('CalculatorWorkbench bileşeni', () => {
 
   it('örnek .3mf yükler, tabla değiştirir, toplu üretim/teklif sunar ve geçersiz marjda uyarır', async () => {
     const user = userEvent.setup();
-    const seed = createDemoSeed();
+    const seed = createTestSeed();
     const sampleBytes = readFileSync(
       path.resolve(process.cwd(), 'public/samples/ornek-cok-renkli.3mf'),
     );

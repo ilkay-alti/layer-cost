@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { createDemoSeed } from '@/lib/repository/demo-seed';
+import { createTestSeed } from '@/test/fixtures';
 import { StartPrintJobDialog } from './start-print-job-dialog';
 
 describe('StartPrintJobDialog (Pre-Flight MRP ve Durum Geçişleri)', () => {
@@ -9,7 +9,7 @@ describe('StartPrintJobDialog (Pre-Flight MRP ve Durum Geçişleri)', () => {
     const user = userEvent.setup();
     const onSubmit = vi.fn().mockResolvedValue(undefined);
     const onClose = vi.fn();
-    const seed = createDemoSeed();
+    const seed = createTestSeed();
 
     // spool-pla-orange sadece ~115g kalmış, 200g istiyoruz -> MRP uyarısı çıkmalı!
     const lowSpool = seed.spools.find(
