@@ -49,7 +49,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       await adjustProductStock(db, authResult.userId, id, parsed.data);
       const updatedProject = await tx.project.findUniqueOrThrow({
         where: { id },
-        include: { filaments: true, bomItems: true },
+        include: { filaments: true, bomItems: true, group: true },
       });
       const latestTx = await tx.productStockTransaction.findFirstOrThrow({
         where: { projectId: id, userId: authResult.userId },

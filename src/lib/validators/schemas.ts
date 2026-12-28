@@ -11,6 +11,7 @@ import {
   SPOOL_STATUSES,
   SUPPLY_CATEGORIES,
 } from '@/lib/constants';
+import { MAX_PROJECT_TAGS, MAX_TAG_LENGTH, normalizeTags } from '@/lib/catalog/tags';
 
 export {
   CURRENCY_CODES,
@@ -127,7 +128,47 @@ export const updateSettingsSchema = z.object({
     .min(10, 'Kritik stok eşiği en az 10 g olmalıdır.')
     .max(2000)
     .optional(),
+  catalogEnabled: z.boolean().optional(),
+  catalogSlug: z
+    .union([
+      z.literal(''),
+      z
+        .string()
+        .trim()
+        .min(3, 'Katalog adresi en az 3 karakter olmalıdır.')
+        .max(60, 'Katalog adresi en fazla 60 karakter olabilir.')
+        .regex(
+          /^[a-z0-9]+(?:-[a-z0-9]+)*$/,
+          'Katalog adresi yalnızca küçük harf, rakam ve tire (-) içerebilir.',
+        ),
+    ])
+    .nullable()
+    .optional()
+    .transform((v) => (v === '' ? null : v)),
+  catalogTitle: z.string().trim().max(100).nullable().optional(),
+  catalogSubtitle: z.string().trim().max(400).nullable().optional(),
+  catalogWhatsapp: z.string().trim().max(30).nullable().optional(),
+  catalogShowPrices: z.boolean().optional(),
+  catalogShowStockBadge: z.boolean().optional(),
 });
+
+export const createProjectGroupSchema = z.object({
+  name: z
+    .string()
+    .trim()
+    .min(2, 'Grup adı en az 2 karakter olmalıdır.')
+    .max(60, 'Grup adı en fazla 60 karakter olabilir.'),
+  description: z.string().trim().max(300).nullable().optional(),
+  colorHex: hexColorSchema.default('#F59E0B'),
+  sortOrder: z.number().int().min(0).max(9999).default(0),
+});
+
+export const updateProjectGroupSchema = createProjectGroupSchema.partial();
+
+export const projectTagsSchema = z
+  .array(z.string().trim().min(1).max(MAX_TAG_LENGTH))
+  .max(MAX_PROJECT_TAGS, `En fazla ${MAX_PROJECT_TAGS} etiket eklenebilir.`)
+  .transform((tags) => normalizeTags(tags));
 
 export const createPrinterSchema = z.object({
   name: z.string().trim().min(2, 'Yazıcı adı en az 2 karakter olmalıdır.').max(80),
@@ -248,11 +289,21 @@ export const projectBomItemSchema = z.object({
 
 export const createProjectSchema = z.object({
   printerId: z.string().min(1).nullable().optional(),
+  groupId: z.string().min(1).nullable().optional(),
   sku: z.string().trim().max(40).nullable().optional(),
   warehouseStockQty: z.number().int().min(0).max(100_000).optional(),
   minStockQty: z.number().int().min(0).max(10_000).optional(),
   name: z.string().trim().min(2, 'Proje adı en az 2 karakter olmalıdır.').max(120),
   description: z.string().trim().max(1500).nullable().optional(),
+  tags: projectTagsSchema.default([]),
+  isCatalogVisible: z.boolean().default(true),
+  catalogPrice: z
+    .number()
+    .min(0, 'Katalog fiyatı negatif olamaz.')
+    .max(10_000_000)
+    .nullable()
+    .optional(),
+  catalogDescription: z.string().trim().max(1500).nullable().optional(),
   sourceFileName: z.string().trim().max(200).nullable().optional(),
   sourceFileType: z.enum(SLICER_FILE_TYPES).default('THREE_MF'),
   selectedPlateIndex: z.number().int().min(1).max(100).default(1),

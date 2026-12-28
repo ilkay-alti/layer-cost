@@ -137,24 +137,48 @@ export function createCachedRepository(
       invalidate('supplies', 'dashboard');
     },
 
+    listProjectGroups: () => cachedRead('projectGroups', () => inner.listProjectGroups()),
+    createProjectGroup: async (input) => {
+      const res = await inner.createProjectGroup(input);
+      invalidate('projectGroups', 'projects', 'project:', 'dashboard');
+      return res;
+    },
+    updateProjectGroup: async (id, patch) => {
+      const res = await inner.updateProjectGroup(id, patch);
+      invalidate('projectGroups', 'projects', 'project:', 'projectQr:', 'dashboard');
+      return res;
+    },
+    deleteProjectGroup: async (id) => {
+      await inner.deleteProjectGroup(id);
+      invalidate('projectGroups', 'projects', 'project:', 'projectQr:', 'dashboard');
+    },
+
     listProjects: () => cachedRead('projects', () => inner.listProjects()),
     getProject: (id) => cachedRead(`project:${id}`, () => inner.getProject(id)),
     getProjectByQr: (qrToken) =>
       cachedRead(`projectQr:${qrToken}`, () => inner.getProjectByQr(qrToken)),
     createProject: async (input) => {
       const res = await inner.createProject(input);
-      invalidate('projects', 'dashboard', 'finance');
+      invalidate('projects', 'projectGroups', 'dashboard', 'finance');
       return res;
     },
     updateProject: async (id, patch) => {
       const res = await inner.updateProject(id, patch);
-      invalidate('projects', `project:${id}`, 'projectQr:', 'dashboard', 'finance');
+      invalidate(
+        'projects',
+        'projectGroups',
+        `project:${id}`,
+        'projectQr:',
+        'dashboard',
+        'finance',
+      );
       return res;
     },
     deleteProject: async (id) => {
       await inner.deleteProject(id);
       invalidate(
         'projects',
+        'projectGroups',
         `project:${id}`,
         'projectQr:',
         'projectStock:',

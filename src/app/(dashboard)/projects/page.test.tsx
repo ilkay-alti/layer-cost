@@ -35,5 +35,16 @@ describe('ProjectsPage (Parçalar, Mamul Stok ve Kopyalama)', () => {
     await waitFor(() => {
       expect(screen.getByRole('link', { name: /\(Kopya\)/i })).toBeInTheDocument();
     });
+
+    // Grup filtresiyle yalnızca Aydınlatma grubunu göster
+    await user.click(screen.getByRole('button', { name: /Aydınlatma \(1\)/i }));
+    expect(screen.getByText('İpek Altın Masa Lambası Gövdesi')).toBeInTheDocument();
+    expect(screen.queryByText('Çok Renkli Masa Organizeri')).not.toBeInTheDocument();
+
+    // Tümü + etiket filtresi
+    await user.click(screen.getByRole('button', { name: /^Tümü/i }));
+    await user.click(screen.getByRole('button', { name: /#lamba \(1\)/i }));
+    expect(screen.getByText('İpek Altın Masa Lambası Gövdesi')).toBeInTheDocument();
+    expect(screen.queryByText('Duvar Tipi Kulaklık Askısı (PETG)')).not.toBeInTheDocument();
   });
 });

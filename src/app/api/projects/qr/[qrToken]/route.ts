@@ -20,7 +20,7 @@ export async function GET(
   try {
     const project = await prisma.project.findFirst({
       where: { qrToken, userId: authResult.userId },
-      include: { filaments: true, bomItems: true },
+      include: { filaments: true, bomItems: true, group: true },
     });
     if (!project) {
       return NextResponse.json({ error: 'Bu QR koda ait parça bulunamadı.' }, { status: 404 });

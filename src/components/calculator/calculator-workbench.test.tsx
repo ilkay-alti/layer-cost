@@ -80,4 +80,60 @@ describe('CalculatorWorkbench bileşeni', () => {
     await user.type(marginInput, '90');
     expect(await screen.findByRole('alert')).toHaveTextContent(/%100/i);
   }, 15_000);
+
+  it('proje kaydederken grup oluşturup etiket ve özel katalog fiyatı gönderir', async () => {
+    const user = userEvent.setup();
+    const seed = createTestSeed();
+    const onSaveProject = vi.fn().mockResolvedValue(undefined);
+    const onCreateProjectGroup = vi.fn().mockResolvedValue({
+      id: 'grp-coffee',
+      name: 'Kahve Seti',
+      slug: 'kahve-seti',
+      description: null,
+      colorHex: '#F59E0B',
+      sortOrder: 0,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    });
+
+    render(
+      <CalculatorWorkbench
+        settings={seed.settings}
+        printers={seed.printers}
+        spools={seed.spools}
+        supplies={seed.supplies}
+        projectGroups={seed.projectGroups}
+        existingTags={['hediyelik']}
+        onCreateProjectGroup={onCreateProjectGroup}
+        onSaveProject={onSaveProject}
+        onCreateJob={async () => {}}
+      />,
+    );
+
+    // Satır içi hızlı grup oluştur
+    await user.click(screen.getByRole('button', { name: /\+ Yeni Grup/i }));
+    await user.type(screen.getByLabelText('Yeni grup adı'), 'Kahve Seti');
+    await user.click(screen.getAllByRole('button', { name: /^Ekle$/i })[0]!);
+    expect(onCreateProjectGroup).toHaveBeenCalledWith({
+      name: 'Kahve Seti',
+      colorHex: '#F59E0B',
+    });
+
+    // Etiket ekle ve öneriye tıkla
+    await user.type(screen.getByLabelText(/Etiketler/i), 'kahve,');
+    await user.click(screen.getByRole('button', { name: /\+ #hediyelik/i }));
+
+    // Özel katalog fiyatı ve açıklama
+    await user.type(screen.getByLabelText(/Müşteri Açıklaması/i), 'Şık barista standı');
+    await user.type(screen.getByLabelText(/Özel Katalog Fiyatı/i), '499');
+
+    await user.click(screen.getByRole('button', { name: /Projeyi Kaydet/i }));
+    expect(onSaveProject).toHaveBeenCalledTimes(1);
+    const payload = onSaveProject.mock.calls[0]?.[0];
+    expect(payload.groupId).toBe('grp-coffee');
+    expect(payload.tags).toEqual(['kahve', 'hediyelik']);
+    expect(payload.isCatalogVisible).toBe(true);
+    expect(payload.catalogPrice).toBe(499);
+    expect(payload.catalogDescription).toBe('Şık barista standı');
+  });
 });

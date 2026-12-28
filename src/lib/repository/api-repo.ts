@@ -5,6 +5,7 @@ import type {
   CreatePartnerInput,
   CreatePrinterInput,
   CreatePrintJobInput,
+  CreateProjectGroupInput,
   CreateProjectInput,
   CreateSpoolInput,
   CreateSupplyInput,
@@ -17,6 +18,7 @@ import type {
   PrintJobDTO,
   ProductStockTransactionDTO,
   ProjectDTO,
+  ProjectGroupDTO,
   QrQuickActionInput,
   RecordPartnerPaymentInput,
   RecordPartnerSaleInput,
@@ -129,6 +131,20 @@ export function createApiRepository(): WorkspaceRepository {
         body: JSON.stringify(patch),
       }),
     deleteSupply: (id: string) => apiFetch<void>(`/api/supplies/${id}`, { method: 'DELETE' }),
+
+    listProjectGroups: () => apiFetch<ProjectGroupDTO[]>('/api/project-groups'),
+    createProjectGroup: (input: CreateProjectGroupInput) =>
+      apiFetch<ProjectGroupDTO>('/api/project-groups', {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }),
+    updateProjectGroup: (id: string, patch) =>
+      apiFetch<ProjectGroupDTO>(`/api/project-groups/${id}`, {
+        method: 'PATCH',
+        body: JSON.stringify(patch),
+      }),
+    deleteProjectGroup: (id: string) =>
+      apiFetch<void>(`/api/project-groups/${id}`, { method: 'DELETE' }),
 
     listProjects: () => apiFetch<ProjectDTO[]>('/api/projects'),
     getProject: (id: string) => apiFetch<ProjectDTO>(`/api/projects/${id}`),

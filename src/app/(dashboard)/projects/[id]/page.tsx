@@ -4,10 +4,12 @@ import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { ArrowLeft } from 'lucide-react';
+import { collectAllTags } from '@/lib/catalog/tags';
 import { useWorkspace } from '@/hooks/use-workspace';
 import type {
   PrinterDTO,
   ProjectDTO,
+  ProjectGroupDTO,
   SpoolDTO,
   SupplyItemDTO,
   UserSettingsDTO,
@@ -25,19 +27,32 @@ export default function ProjectDetailPage() {
     printers: PrinterDTO[];
     spools: SpoolDTO[];
     supplies: SupplyItemDTO[];
+    projectGroups: ProjectGroupDTO[];
+    existingTags: string[];
   } | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
-      const [project, settings, printers, spools, supplies] = await Promise.all([
-        repo.getProject(params.id),
-        repo.getSettings(),
-        repo.listPrinters(),
-        repo.listSpools(),
-        repo.listSupplies(),
-      ]);
-      setData({ project, settings, printers, spools, supplies });
+      const [project, settings, printers, spools, supplies, projectGroups, projects] =
+        await Promise.all([
+          repo.getProject(params.id),
+          repo.getSettings(),
+          repo.listPrinters(),
+          repo.listSpools(),
+          repo.listSupplies(),
+          repo.listProjectGroups(),
+          repo.listProjects(),
+        ]);
+      setData({
+        project,
+        settings,
+        printers,
+        spools,
+        supplies,
+        projectGroups,
+        existingTags: collectAllTags(projects).map((t) => t.tag),
+      });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Proje yüklenemedi.');
     }
@@ -82,7 +97,14 @@ export default function ProjectDetailPage() {
         printers={data.printers}
         spools={data.spools}
         supplies={data.supplies}
+        projectGroups={data.projectGroups}
+        existingTags={data.existingTags}
         initialProject={data.project}
+        onCreateProjectGroup={async (input) => {
+          const created = await repo.createProjectGroup(input);
+          notifyChanged();
+          return created;
+        }}
         onSaveProject={async (input) => {
           await repo.updateProject(data.project.id, input);
           notifyChanged();

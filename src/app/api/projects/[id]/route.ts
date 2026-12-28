@@ -13,7 +13,7 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
   try {
     const project = await prisma.project.findFirst({
       where: { id, userId: authResult.userId },
-      include: { filaments: true, bomItems: true },
+      include: { filaments: true, bomItems: true, group: true },
     });
     if (!project) {
       return NextResponse.json({ error: 'Proje bulunamadı.' }, { status: 404 });
@@ -50,6 +50,7 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
 
     await assertOwnedReferences(prisma, authResult.userId, {
       printerId: fields.printerId,
+      projectGroupId: fields.groupId,
       spoolIds: filaments?.map((f) => f.spoolId),
       supplyItemIds: bomItems?.map((b) => b.supplyItemId),
     });
@@ -95,7 +96,7 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
               }
             : {}),
         },
-        include: { filaments: true, bomItems: true },
+        include: { filaments: true, bomItems: true, group: true },
       });
     });
 

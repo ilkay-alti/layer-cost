@@ -34,6 +34,28 @@ export interface UserSettingsDTO {
   defaultVatPct: number;
   marketplaceFeeOnGross: boolean;
   lowStockThresholdGrams: number;
+  catalogEnabled: boolean;
+  catalogSlug: string | null;
+  catalogTitle: string | null;
+  catalogSubtitle: string | null;
+  catalogWhatsapp: string | null;
+  catalogShowPrices: boolean;
+  catalogShowStockBadge: boolean;
+}
+
+export interface ProjectGroupSummaryDTO {
+  id: string;
+  name: string;
+  slug: string;
+  colorHex: string;
+}
+
+export interface ProjectGroupDTO extends ProjectGroupSummaryDTO {
+  description: string | null;
+  sortOrder: number;
+  projectCount?: number;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface AmsSlotDTO {
@@ -132,12 +154,18 @@ export interface ProjectBomItemDTO {
 export interface ProjectDTO {
   id: string;
   printerId: string | null;
+  groupId: string | null;
+  group: ProjectGroupSummaryDTO | null;
   qrToken: string;
   sku: string | null;
   warehouseStockQty: number;
   minStockQty: number;
   name: string;
   description: string | null;
+  tags: string[];
+  isCatalogVisible: boolean;
+  catalogPrice: number | null;
+  catalogDescription: string | null;
   sourceFileName: string | null;
   sourceFileType: SlicerFileType;
   selectedPlateIndex: number;
@@ -381,13 +409,25 @@ export interface CreateSupplyInput {
   supplierUrl?: string | null;
 }
 
+export interface CreateProjectGroupInput {
+  name: string;
+  description?: string | null;
+  colorHex?: string;
+  sortOrder?: number;
+}
+
 export interface CreateProjectInput {
   printerId?: string | null;
+  groupId?: string | null;
   sku?: string | null;
   warehouseStockQty?: number;
   minStockQty?: number;
   name: string;
   description?: string | null;
+  tags?: string[];
+  isCatalogVisible?: boolean;
+  catalogPrice?: number | null;
+  catalogDescription?: string | null;
   sourceFileName?: string | null;
   sourceFileType: SlicerFileType;
   selectedPlateIndex: number;
@@ -528,6 +568,7 @@ export interface WorkspaceSnapshot {
   spools: SpoolDTO[];
   transactions: SpoolTransactionDTO[];
   supplies: SupplyItemDTO[];
+  projectGroups?: ProjectGroupDTO[];
   projects: ProjectDTO[];
   jobs: PrintJobDTO[];
   productStockTxs: ProductStockTransactionDTO[];
@@ -573,6 +614,14 @@ export interface WorkspaceRepository {
   createSupply(input: CreateSupplyInput): Promise<SupplyItemDTO>;
   updateSupply(id: string, patch: Partial<CreateSupplyInput>): Promise<SupplyItemDTO>;
   deleteSupply(id: string): Promise<void>;
+
+  listProjectGroups(): Promise<ProjectGroupDTO[]>;
+  createProjectGroup(input: CreateProjectGroupInput): Promise<ProjectGroupDTO>;
+  updateProjectGroup(
+    id: string,
+    patch: Partial<CreateProjectGroupInput>,
+  ): Promise<ProjectGroupDTO>;
+  deleteProjectGroup(id: string): Promise<void>;
 
   listProjects(): Promise<ProjectDTO[]>;
   getProject(id: string): Promise<ProjectDTO>;

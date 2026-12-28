@@ -7,6 +7,7 @@ import { usePathname } from 'next/navigation';
 import { signOut } from 'next-auth/react';
 import {
   Box,
+  BookOpen,
   Calculator,
   Disc3,
   Factory,
@@ -83,6 +84,7 @@ const NAV_GROUPS: NavGroup[] = [
     items: [
       { href: '/partners', label: 'Satış Noktaları (Bayi)', icon: Store },
       { href: '/deliveries', label: 'Teslimatlar & Kargo', icon: Truck },
+      { href: '/catalog', label: 'Müşteri Kataloğu', icon: BookOpen },
     ],
   },
   {

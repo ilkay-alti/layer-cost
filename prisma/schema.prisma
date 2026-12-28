@@ -30,6 +30,7 @@ model User {
   spools            Spool[]
   spoolTransactions SpoolTransaction[]
   supplyItems       SupplyItem[]
+  projectGroups     ProjectGroup[]
   projects          Project[]
   printJobs         PrintJob[]
   productStockTxs   ProductStockTransaction[]
@@ -208,6 +209,13 @@ model UserSettings {
   defaultVatPct            Decimal      @default(20.00) @db.Decimal(5, 2)
   marketplaceFeeOnGross    Boolean      @default(true)
   lowStockThresholdGrams   Int          @default(150)
+  catalogEnabled           Boolean      @default(false)
+  catalogSlug              String?      @unique
+  catalogTitle             String?
+  catalogSubtitle          String?      @db.Text
+  catalogWhatsapp          String?
+  catalogShowPrices        Boolean      @default(true)
+  catalogShowStockBadge    Boolean      @default(true)
   updatedAt                DateTime     @updatedAt
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -348,6 +356,29 @@ model SupplyItem {
 }
 
 // ==========================================
+// PROJE GRUPLARI (KOLEKSİYONLAR)
+// ==========================================
+
+model ProjectGroup {
+  id          String   @id @default(cuid())
+  userId      String
+  name        String
+  slug        String
+  description String?  @db.Text
+  colorHex    String   @default("#F59E0B")
+  sortOrder   Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  projects Project[]
+
+  @@unique([userId, name])
+  @@unique([userId, slug])
+  @@index([userId, sortOrder])
+}
+
+// ==========================================
 // YENİDEN KULLANILABİLİR PROJELER (TEKLİF & REÇETE)
 // ==========================================
 
@@ -355,12 +386,17 @@ model Project {
   id                    String         @id @default(cuid())
   userId                String
   printerId             String?
+  groupId               String?
   qrToken               String         @unique @default(cuid())
   sku                   String?
   warehouseStockQty     Int            @default(0)
   minStockQty           Int            @default(3)
   name                  String
   description           String?        @db.Text
+  tags                  String[]       @default([])
+  isCatalogVisible      Boolean        @default(true)
+  catalogPrice          Decimal?       @db.Decimal(10, 2)
+  catalogDescription    String?        @db.Text
   sourceFileName        String?
   sourceFileType        SlicerFileType @default(THREE_MF)
   selectedPlateIndex    Int            @default(1)
@@ -393,6 +429,7 @@ model Project {
 
   user      User              @relation(fields: [userId], references: [id], onDelete: Cascade)
   printer   Printer?          @relation(fields: [printerId], references: [id], onDelete: SetNull)
+  group     ProjectGroup?     @relation(fields: [groupId], references: [id], onDelete: SetNull)
   filaments         ProjectFilament[]
   bomItems          ProjectBomItem[]
   printJobs         PrintJob[]
@@ -402,6 +439,7 @@ model Project {
   partnerSales      PartnerSale[]
 
   @@index([userId, updatedAt])
+  @@index([userId, groupId])
 }
 
 model ProjectFilament {

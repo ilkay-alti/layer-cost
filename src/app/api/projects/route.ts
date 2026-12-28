@@ -12,7 +12,7 @@ export async function GET() {
   try {
     const projects = await prisma.project.findMany({
       where: { userId: authResult.userId },
-      include: { filaments: true, bomItems: true },
+      include: { filaments: true, bomItems: true, group: true },
       orderBy: { updatedAt: 'desc' },
     });
     return NextResponse.json(projects.map(serializeProject));
@@ -39,6 +39,7 @@ export async function POST(request: Request) {
 
     await assertOwnedReferences(prisma, authResult.userId, {
       printerId: projectData.printerId,
+      projectGroupId: projectData.groupId,
       spoolIds: filaments.map((f) => f.spoolId),
       supplyItemIds: bomItems.map((b) => b.supplyItemId),
     });
@@ -68,7 +69,7 @@ export async function POST(request: Request) {
           })),
         },
       },
-      include: { filaments: true, bomItems: true },
+      include: { filaments: true, bomItems: true, group: true },
     });
 
     return NextResponse.json(serializeProject(created), { status: 201 });

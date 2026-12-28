@@ -23,6 +23,13 @@ const FALLBACK_SETTINGS: UserSettingsDTO = {
   defaultVatPct: 20,
   marketplaceFeeOnGross: true,
   lowStockThresholdGrams: 150,
+  catalogEnabled: false,
+  catalogSlug: null,
+  catalogTitle: null,
+  catalogSubtitle: null,
+  catalogWhatsapp: null,
+  catalogShowPrices: true,
+  catalogShowStockBadge: true,
 };
 
 export async function GET() {
@@ -49,7 +56,7 @@ export async function GET() {
       }),
       prisma.project.findMany({
         where: { userId },
-        include: { filaments: true, bomItems: true },
+        include: { filaments: true, bomItems: true, group: true },
         orderBy: { updatedAt: 'desc' },
       }),
       prisma.salesPartner.findMany({

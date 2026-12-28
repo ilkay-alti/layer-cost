@@ -36,10 +36,20 @@ const DashboardCharts = dynamic(
 export default function DashboardPage() {
   const { repo, isReady, refreshTrigger } = useWorkspace();
   const [data, setData] = useState<DashboardDatasetDTO | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
-    const res = await repo.getDashboardData();
-    setData(res);
+    setError(null);
+    try {
+      const res = await repo.getDashboardData();
+      setData(res);
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Kontrol paneli verileri yüklenirken bir hata oluştu.',
+      );
+    }
   }, [repo]);
 
   useEffect(() => {
@@ -115,6 +125,18 @@ export default function DashboardPage() {
       activeDeliveriesCount,
     };
   }, [data]);
+
+  if (error) {
+    return (
+      <Card className="mx-auto max-w-lg p-8 text-center">
+        <AlertTriangle className="mx-auto h-8 w-8 text-amber-400" />
+        <p className="mt-3 text-sm font-medium text-zinc-100">{error}</p>
+        <Button size="sm" className="mt-4" onClick={() => void load()}>
+          Tekrar Dene
+        </Button>
+      </Card>
+    );
+  }
 
   if (!data || !metrics) {
     return (

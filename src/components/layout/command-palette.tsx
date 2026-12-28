@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
+  BookOpen,
   Calculator,
   Disc3,
   Factory,
@@ -114,6 +115,15 @@ const PAGE_ITEMS: PaletteItem[] = [
     icon: Truck,
   },
   {
+    id: 'page-catalog',
+    group: 'Sayfalar',
+    title: 'Müşteri Kataloğu & Koleksiyonlar',
+    subtitle: 'Grup yönetimi, müşteri sunum modu ve paylaşım linki',
+    href: '/catalog',
+    keywords: 'katalog vitrin müşteri grup koleksiyon etiket whatsapp pdf',
+    icon: BookOpen,
+  },
+  {
     id: 'page-spools',
     group: 'Sayfalar',
     title: 'Makara Stoğu',
@@ -216,9 +226,16 @@ export function CommandPalette({
         id: `proj-${p.id}`,
         group: 'Parçalar & QR',
         title: p.name,
-        subtitle: `QR: ${p.qrToken} · Depo: ${p.warehouseStockQty} adet`,
+        subtitle: [
+          p.group ? p.group.name : null,
+          `QR: ${p.qrToken}`,
+          `Depo: ${p.warehouseStockQty} adet`,
+          (p.tags ?? []).length > 0 ? p.tags.map((t) => `#${t}`).join(' ') : null,
+        ]
+          .filter(Boolean)
+          .join(' · '),
         href: `/p/${encodeURIComponent(p.qrToken)}`,
-        keywords: `${p.name} ${p.qrToken} ${p.sku ?? ''}`,
+        keywords: `${p.name} ${p.qrToken} ${p.sku ?? ''} ${p.group?.name ?? ''} ${(p.tags ?? []).join(' ')}`,
         icon: QrCode,
       })),
       ...spools

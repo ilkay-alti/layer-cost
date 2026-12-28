@@ -23,15 +23,18 @@ import type { FilamentMaterial, ParsedPlate, ParsedSliceResult } from '@/lib/sli
 import { FILAMENT_MATERIALS, SUPPLY_CATEGORIES } from '@/lib/constants';
 import type {
   CreatePrintJobInput,
+  CreateProjectGroupInput,
   CreateProjectInput,
   PrinterDTO,
   ProjectBomItemDTO,
   ProjectDTO,
   ProjectFilamentDTO,
+  ProjectGroupDTO,
   SpoolDTO,
   SupplyItemDTO,
   UserSettingsDTO,
 } from '@/lib/repository/types';
+import { GroupTagPicker } from '@/components/projects/group-tag-picker';
 import { useToast } from '@/components/ui/toast-provider';
 import { Badge, Button, Card, Input, Label, Select } from '@/components/ui/primitives';
 
@@ -71,17 +74,23 @@ export function CalculatorWorkbench({
   printers,
   spools,
   supplies,
+  projectGroups = [],
+  existingTags = [],
   initialProject,
   onSaveProject,
   onCreateJob,
+  onCreateProjectGroup,
 }: {
   settings: UserSettingsDTO;
   printers: PrinterDTO[];
   spools: SpoolDTO[];
   supplies: SupplyItemDTO[];
+  projectGroups?: ProjectGroupDTO[];
+  existingTags?: string[];
   initialProject?: ProjectDTO;
   onSaveProject: (input: CreateProjectInput) => Promise<void>;
   onCreateJob: (input: CreatePrintJobInput) => Promise<void>;
+  onCreateProjectGroup?: (input: CreateProjectGroupInput) => Promise<ProjectGroupDTO>;
 }) {
   const { toast } = useToast();
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -116,6 +125,20 @@ export function CalculatorWorkbench({
 
   // Temel proje & maliyet girdileri
   const [projectName, setProjectName] = useState(initialProject?.name ?? 'Yeni Baskı Projesi');
+  const [groupId, setGroupId] = useState<string | null>(initialProject?.groupId ?? null);
+  const [tags, setTags] = useState<string[]>(initialProject?.tags ?? []);
+  const [isCatalogVisible, setIsCatalogVisible] = useState<boolean>(
+    initialProject?.isCatalogVisible ?? true,
+  );
+  const [catalogPriceInput, setCatalogPriceInput] = useState<string>(
+    initialProject?.catalogPrice !== null && initialProject?.catalogPrice !== undefined
+      ? String(initialProject.catalogPrice)
+      : '',
+  );
+  const [catalogDescription, setCatalogDescription] = useState<string>(
+    initialProject?.catalogDescription ?? '',
+  );
+  const [localGroups, setLocalGroups] = useState<ProjectGroupDTO[]>(projectGroups);
   const [printerId, setPrinterId] = useState<string>(
     initialProject?.printerId ?? printers.find((p) => p.isDefault)?.id ?? printers[0]?.id ?? '',
   );
@@ -360,10 +383,21 @@ export function CalculatorWorkbench({
 
   const handleSave = async () => {
     setSaveMessage(null);
+    const parsedCatalogPrice =
+      catalogPriceInput.trim() === ''
+        ? null
+        : Number.isFinite(Number(catalogPriceInput)) && Number(catalogPriceInput) >= 0
+          ? Number(catalogPriceInput)
+          : null;
     const payload: CreateProjectInput = {
       printerId: printerId || null,
+      groupId: groupId || null,
       name: projectName.trim() || 'Adsız Proje',
-      description: null,
+      description: initialProject?.description ?? null,
+      tags,
+      isCatalogVisible,
+      catalogPrice: parsedCatalogPrice,
+      catalogDescription: catalogDescription.trim() || null,
       sourceFileName,
       sourceFileType,
       selectedPlateIndex: selectedPlateIdx,
@@ -579,6 +613,67 @@ export function CalculatorWorkbench({
                   }
                 />
               </div>
+            </div>
+
+            <div className="border-t border-zinc-800/80 pt-4 space-y-4">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-xs font-semibold uppercase tracking-wide text-zinc-400">
+                  Koleksiyon (Grup), Etiketler &amp; Müşteri Kataloğu
+                </h3>
+                <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-zinc-300">
+                  <input
+                    type="checkbox"
+                    checked={isCatalogVisible}
+                    onChange={(e) => setIsCatalogVisible(e.target.checked)}
+                    className="h-4 w-4 rounded border-zinc-700 bg-zinc-900 accent-amber-500"
+                  />
+                  Katalogda Göster
+                </label>
+              </div>
+
+              <GroupTagPicker
+                groups={localGroups}
+                groupId={groupId}
+                onGroupChange={setGroupId}
+                tags={tags}
+                onTagsChange={setTags}
+                existingTags={existingTags}
+                onCreateGroup={
+                  onCreateProjectGroup
+                    ? async (input) => {
+                        const created = await onCreateProjectGroup(input);
+                        setLocalGroups((prev) => [...prev, created]);
+                        return created;
+                      }
+                    : undefined
+                }
+              />
+
+              {isCatalogVisible ? (
+                <div className="grid gap-3 sm:grid-cols-3">
+                  <div className="space-y-1 sm:col-span-2">
+                    <Label htmlFor="calc-catalog-desc">Müşteri Açıklaması (Opsiyonel)</Label>
+                    <Input
+                      id="calc-catalog-desc"
+                      value={catalogDescription}
+                      onChange={(e) => setCatalogDescription(e.target.value)}
+                      placeholder="Katalogda görünecek kısa tanıtım..."
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label htmlFor="calc-catalog-price">Özel Katalog Fiyatı</Label>
+                    <Input
+                      id="calc-catalog-price"
+                      type="number"
+                      min={0}
+                      step="0.01"
+                      value={catalogPriceInput}
+                      onChange={(e) => setCatalogPriceInput(e.target.value)}
+                      placeholder="Önerilen fiyat"
+                    />
+                  </div>
+                </div>
+              ) : null}
             </div>
           </Card>
 

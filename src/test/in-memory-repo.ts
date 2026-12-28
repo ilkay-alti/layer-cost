@@ -1,3 +1,4 @@
+import { normalizeTags, slugifyTurkish } from '@/lib/catalog/tags';
 import { computePartnerSummary } from '@/lib/services/production-partner-service';
 import { createTestSeed } from './fixtures';
 import { computeSpoolStatus } from '@/lib/warehouse/spool-status';
@@ -9,6 +10,7 @@ import type {
   CreatePartnerInput,
   CreatePrinterInput,
   CreatePrintJobInput,
+  CreateProjectGroupInput,
   CreateProjectInput,
   CreateSpoolInput,
   CreateSupplyInput,
@@ -21,6 +23,7 @@ import type {
   PrintJobDTO,
   ProductStockTransactionDTO,
   ProjectDTO,
+  ProjectGroupDTO,
   QrQuickActionInput,
   RecordPartnerPaymentInput,
   RecordPartnerSaleInput,
@@ -460,6 +463,97 @@ export function createInMemoryRepository(): WorkspaceRepository {
       commit(snap);
     },
 
+    async listProjectGroups(): Promise<ProjectGroupDTO[]> {
+      const snap = read();
+      const groups = snap.projectGroups ?? [];
+      return structuredClone(
+        [...groups]
+          .sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name, 'tr-TR'))
+          .map((g) => ({
+            ...g,
+            projectCount: snap.projects.filter((p) => p.groupId === g.id).length,
+          })),
+      );
+    },
+
+    async createProjectGroup(input: CreateProjectGroupInput): Promise<ProjectGroupDTO> {
+      const snap = read();
+      const groups = snap.projectGroups ?? [];
+      const duplicate = groups.find(
+        (g) =>
+          g.name.toLocaleLowerCase('tr-TR') === input.name.trim().toLocaleLowerCase('tr-TR'),
+      );
+      if (duplicate) throw new Error('Bu isimde bir grup zaten mevcut.');
+      const now = new Date().toISOString();
+      const baseSlug = slugifyTurkish(input.name) || 'grup';
+      let slug = baseSlug;
+      let suffix = 2;
+      while (groups.some((g) => g.slug === slug)) {
+        slug = `${baseSlug}-${suffix}`;
+        suffix += 1;
+      }
+      const group: ProjectGroupDTO = {
+        id: createId('grp'),
+        name: input.name.trim(),
+        slug,
+        description: input.description ?? null,
+        colorHex: (input.colorHex ?? '#F59E0B').toUpperCase(),
+        sortOrder: input.sortOrder ?? groups.length,
+        projectCount: 0,
+        createdAt: now,
+        updatedAt: now,
+      };
+      snap.projectGroups = [...groups, group];
+      commit(snap);
+      return structuredClone(group);
+    },
+
+    async updateProjectGroup(
+      id: string,
+      patch: Partial<CreateProjectGroupInput>,
+    ): Promise<ProjectGroupDTO> {
+      const snap = read();
+      const groups = snap.projectGroups ?? [];
+      const group = groups.find((g) => g.id === id);
+      if (!group) throw new Error('Proje grubu bulunamadı.');
+      if (patch.name && patch.name.trim() !== group.name) {
+        group.name = patch.name.trim();
+        group.slug = slugifyTurkish(group.name) || group.slug;
+      }
+      if (patch.description !== undefined) group.description = patch.description ?? null;
+      if (patch.colorHex !== undefined) group.colorHex = patch.colorHex.toUpperCase();
+      if (patch.sortOrder !== undefined) group.sortOrder = patch.sortOrder;
+      group.updatedAt = new Date().toISOString();
+      for (const proj of snap.projects) {
+        if (proj.groupId === group.id) {
+          proj.group = {
+            id: group.id,
+            name: group.name,
+            slug: group.slug,
+            colorHex: group.colorHex,
+          };
+        }
+      }
+      snap.projectGroups = groups;
+      commit(snap);
+      return structuredClone({
+        ...group,
+        projectCount: snap.projects.filter((p) => p.groupId === group.id).length,
+      });
+    },
+
+    async deleteProjectGroup(id: string): Promise<void> {
+      const snap = read();
+      snap.projectGroups = (snap.projectGroups ?? []).filter((g) => g.id !== id);
+      for (const proj of snap.projects) {
+        if (proj.groupId === id) {
+          proj.groupId = null;
+          proj.group = null;
+        }
+      }
+      commit(snap);
+    },
+
     async listProjects(): Promise<ProjectDTO[]> {
       return [...read().projects]
         .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
@@ -521,15 +615,31 @@ export function createInMemoryRepository(): WorkspaceRepository {
     async createProject(input: CreateProjectInput): Promise<ProjectDTO> {
       const snap = read();
       const now = new Date().toISOString();
+      const linkedGroup = input.groupId
+        ? ((snap.projectGroups ?? []).find((g) => g.id === input.groupId) ?? null)
+        : null;
       const project: ProjectDTO = {
         id: createId('proj'),
         printerId: input.printerId ?? null,
+        groupId: linkedGroup?.id ?? null,
+        group: linkedGroup
+          ? {
+              id: linkedGroup.id,
+              name: linkedGroup.name,
+              slug: linkedGroup.slug,
+              colorHex: linkedGroup.colorHex,
+            }
+          : null,
         qrToken: `LC-PART-${Math.random().toString(36).slice(2, 8).toUpperCase()}`,
         sku: input.sku ?? null,
         warehouseStockQty: input.warehouseStockQty ?? 0,
         minStockQty: input.minStockQty ?? 3,
         name: input.name,
         description: input.description ?? null,
+        tags: normalizeTags(input.tags ?? []),
+        isCatalogVisible: input.isCatalogVisible ?? true,
+        catalogPrice: input.catalogPrice ?? null,
+        catalogDescription: input.catalogDescription ?? null,
         sourceFileName: input.sourceFileName ?? null,
         sourceFileType: input.sourceFileType,
         selectedPlateIndex: input.selectedPlateIndex,
@@ -566,7 +676,25 @@ export function createInMemoryRepository(): WorkspaceRepository {
       const snap = read();
       const project = snap.projects.find((p) => p.id === id);
       if (!project) throw new Error('Proje bulunamadı.');
-      Object.assign(project, patch, { updatedAt: new Date().toISOString() });
+      const nextPatch: Partial<ProjectDTO> = { ...patch };
+      if (patch.tags !== undefined) {
+        nextPatch.tags = normalizeTags(patch.tags);
+      }
+      if (patch.groupId !== undefined) {
+        const linkedGroup = patch.groupId
+          ? ((snap.projectGroups ?? []).find((g) => g.id === patch.groupId) ?? null)
+          : null;
+        nextPatch.groupId = linkedGroup?.id ?? null;
+        nextPatch.group = linkedGroup
+          ? {
+              id: linkedGroup.id,
+              name: linkedGroup.name,
+              slug: linkedGroup.slug,
+              colorHex: linkedGroup.colorHex,
+            }
+          : null;
+      }
+      Object.assign(project, nextPatch, { updatedAt: new Date().toISOString() });
       commit(snap);
       return structuredClone(project);
     },

@@ -13,6 +13,7 @@ import type {
   Project,
   ProjectBomItem,
   ProjectFilament,
+  ProjectGroup,
   SalesPartner,
   Spool,
   SpoolTransaction,
@@ -28,6 +29,7 @@ import type {
   PrintJobDTO,
   ProductStockTransactionDTO,
   ProjectDTO,
+  ProjectGroupDTO,
   SalesPartnerDTO,
   SpoolDTO,
   SpoolTransactionDTO,
@@ -47,6 +49,29 @@ export function serializeSettings(s: UserSettings): UserSettingsDTO {
     defaultVatPct: Number(s.defaultVatPct),
     marketplaceFeeOnGross: s.marketplaceFeeOnGross,
     lowStockThresholdGrams: s.lowStockThresholdGrams,
+    catalogEnabled: s.catalogEnabled,
+    catalogSlug: s.catalogSlug,
+    catalogTitle: s.catalogTitle,
+    catalogSubtitle: s.catalogSubtitle,
+    catalogWhatsapp: s.catalogWhatsapp,
+    catalogShowPrices: s.catalogShowPrices,
+    catalogShowStockBadge: s.catalogShowStockBadge,
+  };
+}
+
+export function serializeProjectGroup(
+  group: ProjectGroup & { _count?: { projects: number } },
+): ProjectGroupDTO {
+  return {
+    id: group.id,
+    name: group.name,
+    slug: group.slug,
+    description: group.description,
+    colorHex: group.colorHex,
+    sortOrder: group.sortOrder,
+    ...(group._count ? { projectCount: group._count.projects } : {}),
+    createdAt: group.createdAt.toISOString(),
+    updatedAt: group.updatedAt.toISOString(),
   };
 }
 
@@ -134,17 +159,34 @@ export function serializeSupply(item: SupplyItem): SupplyItemDTO {
 }
 
 export function serializeProject(
-  project: Project & { filaments: ProjectFilament[]; bomItems: ProjectBomItem[] },
+  project: Project & {
+    filaments: ProjectFilament[];
+    bomItems: ProjectBomItem[];
+    group?: ProjectGroup | null;
+  },
 ): ProjectDTO {
   return {
     id: project.id,
     printerId: project.printerId,
+    groupId: project.groupId,
+    group: project.group
+      ? {
+          id: project.group.id,
+          name: project.group.name,
+          slug: project.group.slug,
+          colorHex: project.group.colorHex,
+        }
+      : null,
     qrToken: project.qrToken,
     sku: project.sku,
     warehouseStockQty: project.warehouseStockQty,
     minStockQty: project.minStockQty,
     name: project.name,
     description: project.description,
+    tags: project.tags ?? [],
+    isCatalogVisible: project.isCatalogVisible,
+    catalogPrice: project.catalogPrice !== null ? Number(project.catalogPrice) : null,
+    catalogDescription: project.catalogDescription,
     sourceFileName: project.sourceFileName,
     sourceFileType: project.sourceFileType,
     selectedPlateIndex: project.selectedPlateIndex,

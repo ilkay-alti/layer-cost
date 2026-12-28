@@ -1,11 +1,15 @@
 import type { PrismaClient } from '@prisma/client';
 import { ServiceError } from './inventory-service';
 
-type OwnershipDb = Pick<PrismaClient, 'printer' | 'project' | 'spool' | 'supplyItem'>;
+type OwnershipDb = Pick<
+  PrismaClient,
+  'printer' | 'project' | 'projectGroup' | 'spool' | 'supplyItem'
+>;
 
 export interface OwnedReferencesInput {
   printerId?: string | null;
   projectId?: string | null;
+  projectGroupId?: string | null;
   spoolIds?: Array<string | null | undefined>;
   supplyItemIds?: Array<string | null | undefined>;
 }
@@ -36,6 +40,16 @@ export async function assertOwnedReferences(
     });
     if (!project) {
       throw new ServiceError('Seçilen proje/parça bulunamadı.', 404);
+    }
+  }
+
+  if (refs.projectGroupId) {
+    const group = await db.projectGroup.findFirst({
+      where: { id: refs.projectGroupId, userId },
+      select: { id: true },
+    });
+    if (!group) {
+      throw new ServiceError('Seçilen proje grubu bulunamadı.', 404);
     }
   }
 
