@@ -4,17 +4,25 @@
 
 # LayerCost
 
-**3D Baskı Atölyeleri İçin Uçtan Uca Filament Stok, Üretim Maliyeti (COGS), Depo ve Konsinye Dağıtım Micro-SaaS'ı**
+**3D Baskı Atölyeleri İçin Uçtan Uca Filament Stok, Üretim Maliyeti (COGS), Depo, Müşteri Kataloğu ve Konsinye Dağıtım Micro-SaaS'ı**
+
+<br />
+
+[![Canlı Uygulama](https://img.shields.io/badge/Canl%C4%B1%20Uygulama-layercost.ilkayaltinisik.com-F59E0B?style=for-the-badge&logo=googlechrome&logoColor=000000)](https://layercost.ilkayaltinisik.com/)
+
+<br />
 
 [![CI](https://github.com/ilkay-alti/layer-cost/actions/workflows/ci.yml/badge.svg)](https://github.com/ilkay-alti/layer-cost/actions/workflows/ci.yml)
 ![Next.js](https://img.shields.io/badge/Next.js-16.5%20App%20Router-000000?style=flat-square&logo=next.js)
 ![TypeScript](https://img.shields.io/badge/TypeScript-Strict-3178C6?style=flat-square&logo=typescript&logoColor=white)
-![Prisma](https://img.shields.io/badge/Prisma%206-Neon%20PostgreSQL-00E599?style=flat-square&logo=postgresql&logoColor=000000)
+![Prisma](https://img.shields.io/badge/Prisma%206-PostgreSQL-00E599?style=flat-square&logo=postgresql&logoColor=000000)
+![Docker](https://img.shields.io/badge/Dokploy-Docker%20Compose-2496ED?style=flat-square&logo=docker&logoColor=white)
 ![Tailwind CSS](https://img.shields.io/badge/Tailwind%20CSS-v4-06B6D4?style=flat-square&logo=tailwindcss&logoColor=white)
 ![Auth.js](https://img.shields.io/badge/Auth.js-v5%20%2B%20scrypt-8B5CF6?style=flat-square)
-![Vitest](https://img.shields.io/badge/Vitest-56%20dosya%20%7C%20152%20test-6E9F18?style=flat-square&logo=vitest&logoColor=white)
+![Vitest](https://img.shields.io/badge/Vitest-62%20dosya%20%7C%20172%20test-6E9F18?style=flat-square&logo=vitest&logoColor=white)
 ![Security](https://img.shields.io/badge/npm%20audit-0%20CVE-10B981?style=flat-square)
 
+[Canlı Uygulama](https://layercost.ilkayaltinisik.com/) •
 [Uygulama Turu](#-uygulama-turu) •
 [Çekirdek Özellikler](#-çekirdek-özellikler-ve-mühendislik-derinliği) •
 [Güvenlik](#-güvenlik-mimarisi) •
@@ -24,7 +32,9 @@
 
 <br />
 
-<img src="docs/screenshots/02-dashboard.png" alt="LayerCost Kontrol Paneli — stok değeri, kalan filament, materyal dağılımı ve maliyet vs satış grafikleri" width="100%" />
+<a href="https://layercost.ilkayaltinisik.com/" target="_blank" rel="noopener noreferrer">
+  <img src="docs/screenshots/02-dashboard.png" alt="LayerCost Kontrol Paneli — stok değeri, kalan filament, materyal dağılımı ve maliyet vs satış grafikleri" width="100%" />
+</a>
 
 <sub><b>Kontrol Paneli:</b> Tek <code>/api/dashboard</code> isteğiyle ısınan bellek içi önbellek, materyale göre filament dağılımı, maliyet vs. satış grafiği, kritik stok uyarıları ve Sanal AMS özeti.</sub>
 
@@ -137,6 +147,7 @@
 - **2. Depo (`src/lib/warehouse/`):** Birleşik Depo Merkezi (`/warehouse`), Parçalar & Mamul Stok (`/projects`), Makara Stoğu (`/spools`), Donanım/BOM (`/supplies`). Stok yetersizliğinde bakiye `0`'a kırpılır ve `SpoolTransaction.deltaGrams` alanına **gerçekleşen fark** yazılır; geri alma (`revert`) çift iade korumalıdır (`revertedAt`, `reversedTransactionId @unique`).
 - **3. Dağıtım (`src/lib/distribution/`):** Satış Noktaları / Bayi (`/partners` konsinye & toptan cari, kısmi tahsilat), Teslimatlar & Kargo (`/deliveries` yaşam döngüsü: `PREPARING → IN_TRANSIT → DELIVERED / CANCELLED`, yazdırılabilir İrsaliye & CSV).
 - **QR Ekosistemi & Komut Paleti:** Termal (50×30 mm) / A4 QR etiket yazdırma (`qrcode.react`), mobil Makara (`/s/[qrToken]`) & Parça (`/p/[qrToken]`) ekranları, `Ctrl+K` / `⌘K` Komut Paleti ve sıfır bağımlılıklı yerel `BarcodeDetector` kamera QR tarayıcı.
+- **3. Dağıtım (`src/lib/distribution/` & `src/lib/catalog/`):** Satış Noktaları / Bayi (`/partners` konsinye & toptan cari, kısmi tahsilat), Teslimatlar & Kargo (`/deliveries` yaşam döngüsü: `PREPARING → IN_TRANSIT → DELIVERED / CANCELLED`, yazdırılabilir İrsaliye & CSV), **Proje Gruplama / Etiketleme** ve **Müşteri Kataloğu** (`/catalog` yönetim & tam ekran sunum modu + `/c/[slug]` maliyetsiz paylaşılabilir vitrin, `?group=`/`?tag=` filtresi, WhatsApp sipariş CTA ve `@media print` PDF çıktı).
 - **PWA & Performans:** `src/app/manifest.ts` ile ana ekran uygulaması olarak kurulabilir; `CachedWorkspaceRepository` TTL önbelleği + in-flight deduplication + tek `/api/dashboard` endpoint'i ve `next/dynamic` kod bölme ile hızlı gezinme sağlar.
 
 ### 4. Gerçek Kimlik Doğrulama & Esnek E-posta Doğrulama
@@ -210,8 +221,10 @@ flowchart LR
 
 ```text
 ├── .github/workflows/ci.yml        # GitHub Actions CI (Prisma, typecheck, lint, format, test, build)
+├── Dockerfile                      # Multi-stage standalone production imajı (node:22-alpine, non-root)
+├── docker-compose.dokploy.yml      # Dokploy tek tık PostgreSQL 16 + Next.js kurulum dosyası
 ├── docs/screenshots/               # README ve portfolyo için canlı uygulama ekran görüntüleri
-├── neon.ts                         # Neon servis yapılandırması
+├── neon.ts                         # İsteğe bağlı Neon servis yapılandırması
 ├── prisma/
 │   ├── schema.prisma               # PostgreSQL veri modeli (pooled + directUrl)
 │   └── seed.ts                     # İdempotent yerel/test başlangıç verisi
@@ -219,6 +232,8 @@ flowchart LR
 │   ├── icon.svg                    # PWA uygulama ikonu
 │   └── samples/
 │       └── ornek-cok-renkli.3mf    # 2 tablalı örnek Bambu Studio dosyası
+├── scripts/
+│   └── docker-entrypoint.sh        # Otomatik prisma db push + standalone sunucu başlatıcı
 ├── src/
 │   ├── auth.config.ts              # Edge-uyumlu Auth.js v5 yapılandırması
 │   ├── auth.ts                     # Node runtime Auth.js + PrismaAdapter + doğrulama politikası
@@ -227,14 +242,16 @@ flowchart LR
 │   │   ├── manifest.ts             # PWA web manifest (standalone dark)
 │   │   ├── (marketing)/page.tsx    # Açılış sayfası
 │   │   ├── (auth)/                 # Login, Register, Verify Email, Forgot & Reset Password
-│   │   ├── (dashboard)/            # Dashboard, Finance, Production, Warehouse, Calculator, Projects, Partners, Deliveries, Jobs, Spools, AMS, Supplies, Settings
+│   │   ├── (dashboard)/            # Dashboard, Finance, Production, Warehouse, Calculator, Projects, Partners, Deliveries, Catalog, Jobs, Spools, AMS, Supplies, Settings
+│   │   ├── c/[slug]/page.tsx       # Herkese açık, maliyetsiz Müşteri Kataloğu vitrini
 │   │   ├── p/[qrToken]/page.tsx    # 3 aşamalı mobil Parça QR ekranı
 │   │   ├── s/[qrToken]/page.tsx    # Mobil Makara QR hızlı düşüm ekranı
-│   │   └── api/                    # RESTful Route Handlers (auth, dashboard, spools, jobs, partners, health)
-│   ├── components/                 # UI primitifleri, Auth, Komut Paleti, Kamera QR, AMS, Hesaplayıcı ve Grafikler
+│   │   └── api/                    # RESTful Route Handlers (auth, dashboard, project-groups, public/catalog, spools, jobs, partners, health)
+│   ├── components/                 # UI primitifleri, Auth, Katalog, Grup/Etiket Seçici, Komut Paleti, Kamera QR, AMS, Hesaplayıcı ve Grafikler
 │   ├── hooks/use-workspace.tsx     # Önbellekli ApiRepository provider
 │   └── lib/
 │       ├── auth/                   # AuthToken (SHA-256), doğrulama politikası, Open Redirect koruması
+│       ├── catalog/                # Türkçe slug, etiket normalizasyonu, WhatsApp linki ve allowlist katalog serileştirici
 │       ├── email/                  # Resend HTTP API mailer & XSS korumalı Türkçe şablonlar
 │       ├── costing/                # 7 kalemli COGS, 4 kanallı fiyat, toplu üretim ve teklif motorları
 │       ├── production/             # Pre-Flight MRP, bakım saati ve üretim yardımcıları
@@ -252,11 +269,12 @@ flowchart LR
 
 ## Kalite Kapıları ve Test Stratejisi (TDD)
 
-Projede **56 test dosyasında 152 otomatik test** (Vitest + Testing Library) bulunur. Testler; sınır durumlarına, muhasebe kurallarına ve güvenlik senaryolarına odaklanır:
+Projede **62 test dosyasında 172 otomatik test** (Vitest + Testing Library) bulunur. Testler; sınır durumlarına, muhasebe kurallarına ve güvenlik senaryolarına odaklanır:
 
 | Modül                    | Test Dosyaları                               | Doğrulanan Kritik Kurallar                                                                               |
 | ------------------------ | -------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
 | COGS & Kanal Fiyatlama   | `costing/engine.test.ts`, `channels.test.ts` | 7 kalem hesabı, brüt/net komisyon cebirsel özdeşliği, 4 satış kanalı, `>=%100` marj taşma koruması       |
+| Gruplama & Katalog       | `catalog/*.test.ts`, `project-groups/*.ts`   | Türkçe slug, etiket tekilleştirme, maliyet/kâr/stok sızıntı engeli, IDOR ve kapalı katalog `404`         |
 | `.3mf` & `.gcode` Okuma  | `parse-3mf.test.ts`, `parse-gcode.test.ts`   | Çoklu tabla XML, purge gramajı, PNG çıkarımı, gerçek örnek `.3mf` okuma, Bambu/Orca/Prusa yorum blokları |
 | CIELAB Eşleştirici       | `src/lib/slicer/color-match.test.ts`         | Aynı materyal önceliği, en yakın $\Delta E$ renk, yüksek stok tie-break, `EMPTY/ARCHIVED` elemesi        |
 | Zod & Şifre Güvenliği    | `schemas.test.ts`, `password.test.ts`        | `image/svg+xml` XSS reddi, `45 KB` sınırı, güçlü şifre, `scrypt` + `timingSafeEqual`                     |
@@ -271,6 +289,17 @@ Projede **56 test dosyasında 152 otomatik test** (Vitest + Testing Library) bul
 
 - **`pre-commit`:** Değişen dosyalarda `eslint --max-warnings=0 --fix`, `prettier --write` ve `vitest related --run`.
 - **`pre-push`:** `npm run typecheck && npm run lint && npm run test` — tüm kontroller sıfır hata/uyarı ile geçmeden push engellenir.
+
+---
+
+## Canlı Dağıtım (Dokploy / Docker Compose)
+
+Uygulama **[layercost.ilkayaltinisik.com](https://layercost.ilkayaltinisik.com/)** adresinde Dokploy üzerinde self-hosted PostgreSQL 16 ile çalışmaktadır. Kendi sunucunuzda tek seferde ayağa kaldırmak için:
+
+1. Dokploy'da **Create Service → Compose** seçip bu depoyu ve `./docker-compose.dokploy.yml` dosyasını bağlayın.
+2. **Environment** sekmesine `POSTGRES_PASSWORD` (yalnızca harf/rakam önerilir), `AUTH_SECRET` ve `AUTH_URL` değerlerini girin.
+3. **Domains** sekmesinde `app` servisini (`Container Port: 3000`, `HTTPS: Let's Encrypt`) domaininize bağlayıp **Deploy** edin.
+4. `scripts/docker-entrypoint.sh` açılışta `prisma db push` işlemini otomatik çalıştırır ve `/api/health` ile sağlık kontrolü yapılır.
 
 ---
 
@@ -325,7 +354,7 @@ npm run dev           # Geliştirme sunucusu (Turbopack)
 npm run typecheck     # TypeScript strict tip kontrolü
 npm run lint          # ESLint 9 kontrolü (--max-warnings=0)
 npm run format:check  # Prettier biçim kontrolü
-npm run test          # Vitest test paketi (56 dosya / 152 test)
+npm run test          # Vitest test paketi (62 dosya / 172 test)
 npm run build         # Next.js production derlemesi
 ```
 
