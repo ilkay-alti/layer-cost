@@ -1,0 +1,49 @@
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-layercost}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD gerekli}
+      POSTGRES_DB: ${POSTGRES_DB:-layercost}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test:
+        ['CMD-SHELL', 'pg_isready -U ${POSTGRES_USER:-layercost} -d ${POSTGRES_DB:-layercost}']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    expose:
+      - '3000'
+    environment:
+      NODE_ENV: production
+      PORT: '3000'
+      HOSTNAME: 0.0.0.0
+      AUTH_TRUST_HOST: 'true'
+      DATABASE_URL: postgresql://${POSTGRES_USER:-layercost}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-layercost}
+      DATABASE_URL_UNPOOLED: postgresql://${POSTGRES_USER:-layercost}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-layercost}
+      AUTH_SECRET: ${AUTH_SECRET:?AUTH_SECRET gerekli}
+      AUTH_URL: ${AUTH_URL:?AUTH_URL gerekli}
+      REQUIRE_EMAIL_VERIFICATION: ${REQUIRE_EMAIL_VERIFICATION:-false}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      EMAIL_FROM: ${EMAIL_FROM:-LayerCost <noreply@layercost.app>}
+      SKIP_DB_PUSH: ${SKIP_DB_PUSH:-false}
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -qO- http://127.0.0.1:3000/api/health || exit 1']
+      interval: 30s
+      timeout: 5s
+      start_period: 30s
+      retries: 3
+
+volumes:
+  postgres_data:
